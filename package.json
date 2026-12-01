@@ -1,14 +1,48 @@
 {
-  "name": "stcp-realtime-proxy",
-  "version": "1.0.0",
+  "name": "stcp-realtime",
+  "private": true,
+  "version": "2.0.0",
   "type": "module",
-  "description": "STCP proxy horário tempo real",
-  "main": "server.mjs",
+  "description": "Horários em tempo real, mapa ao vivo e planeador de viagens para a STCP (Porto)",
   "scripts": {
-    "start": "node server.mjs"
+    "dev": "vite",
+    "build": "tsc -b && vite build && node scripts/postbuild.mjs",
+    "preview": "vite preview",
+    "build:data": "tsx scripts/build-data.ts",
+    "proxy": "tsx proxy/node.ts",
+    "typecheck": "tsc -b && tsc -p proxy/tsconfig.json",
+    "test": "vitest run",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
-    "express": "^4.18.2",
-    "node-fetch": "^3.3.2"
+    "@mapbox/polyline": "^1.2.1",
+    "@tanstack/react-query": "^5.108.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.85.0",
+    "maplibre-gl": "^4.7.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-map-gl": "^7.1.9",
+    "react-router-dom": "^6.30.6",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/mapbox__polyline": "^1.0.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "fflate": "^0.8.3",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
