@@ -3,7 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRightLeft, Bus, Star, AlertTriangle, CalendarClock } from 'lucide-react';
 import clsx from 'clsx';
 import { routeOf, useRoutes, useShapes, useStops, useTimetable } from '../data/static';
-import { useVehicles } from '../api/realtime';
+import { useLiveVehicles } from '../hooks/useLiveVehicles';
+import { alertsForLines, useServiceAlerts } from '../api/alerts';
+import { AlertCard } from '../components/AlertCard';
 import { useMapOverlay } from '../hooks/useMapOverlay';
 import { useServiceDay } from '../hooks/useServiceDay';
 import { useMapStore } from '../stores/map';
@@ -35,7 +37,8 @@ export default function LinePage() {
   const { data: shapes } = useShapes();
   const { data: tt } = useTimetable();
   const route = routeOf(routes, decodeURIComponent(id));
-  const vehicles = useVehicles(true);
+  const { vehicles: allVehicles } = useLiveVehicles(true);
+  const { data: serviceAlerts } = useServiceAlerts();
   const day = useServiceDay();
   const fav = useFavorites((s) => (route ? s.lines.includes(route.id) : false));
   const toggleFav = useFavorites((s) => s.toggleLine);
@@ -99,14 +102,14 @@ export default function LinePage() {
 
   // Autocarros ao vivo posicionados entre paragens
   const liveBuses = useMemo(() => {
-    if (!route || !dirRec || !stops || !vehicles.data) return [];
+    if (!route || !dirRec || !stops) return [];
     const pts = dirRec.stops.map((sid) => stops.byId.get(sid)).filter((s) => !!s) as { lat: number; lon: number }[];
     const zeros = pts.map(() => 0);
-    return vehicles.data.vehicles
+    return allVehicles
       .filter((v) => v.route === route.id && v.dir === dirRec.dir)
       .map((v) => ({ v, p: estimateProgress(pts, zeros, v, 0) }))
       .filter((x) => x.p.offRoute < 400);
-  }, [route, dirRec, stops, vehicles.data]);
+  }, [route, dirRec, stops, allVehicles]);
 
   // Horário da paragem seleccionada no dia escolhido
   const schedule = useMemo(() => {
@@ -176,11 +179,22 @@ export default function LinePage() {
               onClick={() => setTab(t)}
               className={clsx('h-9 rounded-xl text-sm font-semibold transition', tab === t ? 'bg-surface shadow-sm' : 'text-muted')}
             >
-              {t === 'stops' ? `Paragens · ${liveBuses.length} ao vivo` : 'Horário'}
+              {t === 'stops' ? `${route.agency === 'metro' ? 'Estações' : 'Paragens'} · ${liveBuses.length} ${route.agency === 'metro' ? 'em circulação' : 'ao vivo'}` : 'Horário'}
             </button>
           ))}
         </div>
       </header>
+
+      {route.agency === 'stcp' &&
+        alertsForLines(serviceAlerts, [route.short]).length > 0 && (
+          <div className="mx-3 mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/[.04]">
+            {alertsForLines(serviceAlerts, [route.short])
+              .slice(0, 3)
+              .map((a) => (
+                <AlertCard key={a.id} a={a} compact />
+              ))}
+          </div>
+        )}
 
       {tab === 'stops' ? (
         <ol className="px-4 pt-2">
@@ -218,7 +232,7 @@ export default function LinePage() {
                           ))}
                       </span>
                     )}
-                    <span className="text-[11px] text-faint">{sid}</span>
+                    {route.agency === 'stcp' && <span className="text-[11px] text-faint">{sid}</span>}
                   </span>
                 </Link>
               </li>
@@ -243,7 +257,7 @@ export default function LinePage() {
             >
               {dirRec.stops.slice(0, -1).map((sid, i) => (
                 <option key={`${sid}-${i}`} value={sid}>
-                  {stops.byId.get(sid)?.name ?? sid} ({sid})
+                  {stops.byId.get(sid)?.name ?? sid}{route.agency === 'stcp' ? ` (${sid})` : ''}
                 </option>
               ))}
             </select>

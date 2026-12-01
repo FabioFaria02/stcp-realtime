@@ -6,14 +6,16 @@ import { buildNetwork, plan } from '../../src/planner/raptor';
 import { servicesForDate } from '../../src/domain/serviceDay';
 
 // Rede sintética: linha A (S1→S2→S3) e linha B (S3→S4), com S1..S4 em linha recta (~1 km entre si)
-const stop = (id: string, lon: number): StopRec => ({ id, name: id, lat: 41.15, lon, zone: '', routes: [], towards: [] });
+const stop = (id: string, lon: number): StopRec => ({ id, agency: 'stcp', name: id, lat: 41.15, lon, zone: '', routes: [], towards: [] });
 const stops = [stop('S1', -8.65), stop('S2', -8.638), stop('S3', -8.626), stop('S4', -8.614)];
 const H = 3600;
 const tt: TimetableFile = {
-  meta: { generatedAt: '', feedStart: '', feedEnd: '', version: '', source: '' },
-  services: [{ id: 'U', type: 'U' }],
-  dates: {},
-  fallback: { U: [0], S: [0], D: [0] },
+  meta: { generatedAt: '', feedStart: '', feedEnd: '', version: '', source: '', feeds: [] },
+  services: [{ id: 'U', type: 'U', agency: 'stcp' }],
+  calendars: {
+    stcp: { dates: {}, fallback: { U: [0], S: [0], D: [0] } },
+    metro: { dates: {}, fallback: { U: [], S: [], D: [] } },
+  },
   patterns: [
     { route: 'A', dir: 0, headsign: 'S3', stops: ['S1', 'S2', 'S3'], shape: '', profiles: [[0, 300, 300]] },
     { route: 'B', dir: 0, headsign: 'S4', stops: ['S3', 'S4'], shape: '', profiles: [[0, 300]] },

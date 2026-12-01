@@ -43,6 +43,8 @@ interface MapState {
   pins: PinOverlay[];
   vehicles: VehicleFilter | null;
   follow: string | null;
+  /** trip_id do veículo seleccionado no mapa (cartão de informação) */
+  selected: string | null;
   camera: CameraRequest | null;
   pick: ((p: { lat: number; lon: number }) => void) | null;
   set: (p: Partial<Omit<MapState, 'set' | 'fit' | 'fly' | 'reset'>>) => void;
@@ -59,10 +61,11 @@ export const useMapStore = create<MapState>((set) => ({
   pins: [],
   vehicles: null,
   follow: null,
+  selected: null,
   camera: null,
   pick: null,
   set: (p) => set(p),
   fit: (points, maxZoom) => points.length && set({ camera: { kind: 'fit', points, maxZoom, nonce: ++nonce } }),
   fly: (lat, lon, zoom) => set({ camera: { kind: 'fly', lat, lon, zoom, nonce: ++nonce } }),
-  reset: () => set({ shapes: [], stops: [], pins: [], vehicles: null, follow: null, pick: null }),
+  reset: () => set({ shapes: [], stops: [], pins: [], vehicles: null, follow: null, pick: null, selected: null }),
 }));

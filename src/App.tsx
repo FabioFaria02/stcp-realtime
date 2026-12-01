@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { Bus, LocateFixed, WifiOff } from 'lucide-react';
+import { Layers, LocateFixed, WifiOff } from 'lucide-react';
 import clsx from 'clsx';
 import { MapView } from './components/map/MapView';
 import { Sheet } from './components/Sheet';
@@ -9,6 +9,9 @@ import { useUi } from './stores/ui';
 import { useSettings } from './stores/settings';
 import { useMapStore } from './stores/map';
 import { useGeo } from './hooks/useGeolocation';
+import { LayersPanel } from './components/map/LayersPanel';
+import { AlertWatcher } from './components/AlertWatcher';
+import { Toaster } from './components/Toaster';
 
 function useDesktop() {
   const setDesktop = useUi((s) => s.setDesktop);
@@ -38,7 +41,8 @@ function useOnline() {
 
 function FloatingControls() {
   const { sheetPx, desktop, snap } = useUi();
-  const { showAllBuses, setShowAllBuses } = useSettings();
+  const { showAllBuses, mapLines } = useSettings();
+  const [panel, setPanel] = useState(false);
   const geo = useGeo();
   const fly = useMapStore((s) => s.fly);
   const hidden = !desktop && snap === 'full';
@@ -57,25 +61,35 @@ function FloatingControls() {
   };
 
   const btn =
-    'grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-fg shadow-card transition active:scale-95';
+    'relative grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-fg shadow-card transition active:scale-95';
   return (
+    <>
+    {panel && (
+      <div className="scroll-thin absolute top-3 right-3 z-30 max-h-[calc(100%-24px)] overflow-y-auto rounded-3xl">
+        <LayersPanel onClose={() => setPanel(false)} />
+      </div>
+    )}
     <div
-      className={clsx('absolute right-3 z-10 flex flex-col gap-2 transition-all duration-300', hidden && 'pointer-events-none opacity-0')}
+      className={clsx('absolute right-3 z-10 flex flex-col items-end gap-2 transition-all duration-300', hidden && 'pointer-events-none opacity-0')}
       style={{ bottom: desktop ? 24 : sheetPx + 12 }}
     >
       <button
         className={clsx(btn, showAllBuses && '!border-transparent !bg-accent !text-white')}
-        aria-pressed={showAllBuses}
-        aria-label={showAllBuses ? 'Esconder autocarros ao vivo' : 'Mostrar todos os autocarros ao vivo'}
-        title="Autocarros ao vivo"
-        onClick={() => setShowAllBuses(!showAllBuses)}
+        aria-expanded={panel}
+        aria-label="Camadas do mapa e autocarros ao vivo"
+        title="Mapa ao vivo"
+        onClick={() => setPanel(!panel)}
       >
-        <Bus size={22} />
+        <Layers size={22} />
+        {mapLines.length > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-fg px-1 text-[11px] font-bold text-bg">{mapLines.length}</span>
+        )}
       </button>
       <button className={btn} aria-label="Centrar na minha localização" title="A minha localização" onClick={locate}>
         <LocateFixed size={22} className={geo.status === 'ok' ? 'text-sky-500' : ''} />
       </button>
     </div>
+    </>
   );
 }
 
@@ -89,6 +103,8 @@ export function AppShell() {
     <div className="fixed inset-0 overflow-hidden bg-bg">
       <MapView />
       <FloatingControls />
+      <AlertWatcher />
+      <Toaster />
       {!online && (
         <div className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-fg px-4 py-2 text-sm font-medium text-bg shadow-card">
           <WifiOff size={16} /> Sem ligação · a mostrar horários programados

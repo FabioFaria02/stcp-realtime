@@ -8,10 +8,12 @@ import { resolvedTheme, useSettings } from '../../stores/settings';
 import { useMapStore } from '../../stores/map';
 import { useUi } from '../../stores/ui';
 import { useRoutes, useStops } from '../../data/static';
-import { useVehicles, type VehicleOut } from '../../api/realtime';
+import { useLiveVehicles } from '../../hooks/useLiveVehicles';
+import type { LiveVehicle } from '../../domain/simulate';
 import { tripKey } from '../../domain/tripKey';
 import { useGeo } from '../../hooks/useGeolocation';
 import { PinMarker } from './PinMarker';
+import { VehiclePopup } from './VehiclePopup';
 
 let mapInstance: MLMap | null = null;
 export const getMap = () => mapInstance;
@@ -32,25 +34,38 @@ function addArrowImage(map: MLMap) {
   map.addImage('bus-arrow', ctx.getImageData(0, 0, size, size), { sdf: true, pixelRatio: 2 });
 }
 
-type VehicleFeatureProps = { key: string; tripId: string; short: string; color: string; text: string; bearing: number; hasBearing: boolean };
+type VehicleFeatureProps = {
+  key: string;
+  tripId: string;
+  short: string;
+  color: string;
+  text: string;
+  bearing: number;
+  hasBearing: boolean;
+  sim: boolean;
+};
 
-function useVehicleFeatures() {
+export function useVisibleVehicles() {
   const filter = useMapStore((s) => s.vehicles);
-  const showAll = useSettings((s) => s.showAllBuses);
+  const { showAllBuses, mapLines, showMetro } = useSettings();
   const { data: routes } = useRoutes();
-  const enabled = !!filter || showAll;
-  const { data } = useVehicles(enabled);
+  const enabled = !!filter || showAllBuses;
+  const { vehicles } = useLiveVehicles(enabled, { metro: showMetro || !!filter });
   return useMemo(() => {
-    if (!enabled || !data || !routes) return [] as { v: VehicleOut; p: VehicleFeatureProps }[];
+    if (!enabled || !routes) return [] as { v: LiveVehicle; p: VehicleFeatureProps }[];
     const keys = filter?.tripKeys ? new Set(filter.tripKeys) : null;
     const rset = filter?.routes ? new Set(filter.routes) : null;
-    return data.vehicles
+    const lines = mapLines.length ? new Set(mapLines) : null;
+    return vehicles
       .filter((v) => {
-        if (showAll && !filter) return true;
-        if (filter?.all) return true;
-        if (keys && keys.has(tripKey(v.tripId))) return true;
-        if (rset && rset.has(v.route)) return true;
-        return false;
+        if (filter) {
+          if (filter.all) return true;
+          if (keys && keys.has(tripKey(v.tripId))) return true;
+          if (rset && rset.has(v.route)) return true;
+          return false;
+        }
+        if (v.simulated && !showMetro) return false;
+        return !lines || lines.has(v.route);
       })
       .map((v) => {
         const r = routes.byId.get(v.route);
@@ -64,14 +79,15 @@ function useVehicleFeatures() {
             text: r?.text ?? '#FFFFFF',
             bearing: v.bearing ?? 0,
             hasBearing: v.bearing != null,
+            sim: !!v.simulated,
           },
         };
       });
-  }, [enabled, data, routes, filter, showAll]);
+  }, [enabled, vehicles, routes, filter, mapLines, showMetro]);
 }
 
-/** Anima as posições dos autocarros entre actualizações (interpolação ~1,5 s). */
-function useAnimatedVehicles(mapRef: React.RefObject<MapRef>, items: ReturnType<typeof useVehicleFeatures>, follow: string | null, theme: string) {
+/** Anima as posições dos veículos entre actualizações (interpolação ~1,5 s). */
+function useAnimatedVehicles(mapRef: React.RefObject<MapRef>, items: ReturnType<typeof useVisibleVehicles>, follow: string | null, theme: string) {
   const prev = useRef(new Map<string, [number, number]>());
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -92,14 +108,13 @@ function useAnimatedVehicles(mapRef: React.RefObject<MapRef>, items: ReturnType<
         return { type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: pos }, properties: p };
       });
       (map.getSource('vehicles') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
-      if (follow) {
+      if (follow && k === 1) {
         const f = features.find((x) => x.properties.key === follow);
-        if (f && k === 1) map.easeTo({ center: f.geometry.coordinates, duration: 800 });
+        if (f) map.easeTo({ center: f.geometry.coordinates, duration: 800 });
       }
       if (k < 1) raf = requestAnimationFrame(frame);
     };
     frame();
-    // limpar posições de veículos que desapareceram
     for (const k of prev.current.keys()) if (!to.has(k)) prev.current.delete(k);
     return () => cancelAnimationFrame(raf);
   }, [items, mapRef, follow, theme]);
@@ -109,19 +124,20 @@ export function MapView() {
   const ref = useRef<MapRef>(null);
   const navigate = useNavigate();
   const theme = resolvedTheme(useSettings((s) => s.theme));
-  const { shapes, stops: hlStops, pins, camera, pick, follow } = useMapStore();
+  const showStops = useSettings((s) => s.showStopsOnMap);
+  const { shapes, stops: hlStops, pins, camera, pick, follow, selected, set } = useMapStore();
   const { sheetPx, desktop } = useUi();
   const { data: stopsData } = useStops();
   const geo = useGeo();
-  const vehicles = useVehicleFeatures();
+  const vehicles = useVisibleVehicles();
   useAnimatedVehicles(ref, vehicles, follow, theme);
+  const dark = theme === 'dark';
 
   const padding = useMemo(
     () => (desktop ? { top: 40, bottom: 40, left: 460, right: 40 } : { top: 70, bottom: Math.max(40, sheetPx + 20), left: 30, right: 30 }),
     [desktop, sheetPx],
   );
 
-  // Pedidos de câmara vindos das páginas
   useEffect(() => {
     const map = ref.current;
     if (!map || !camera) return;
@@ -157,7 +173,7 @@ export function MapView() {
       features: (stopsData?.list ?? []).map((s) => ({
         type: 'Feature' as const,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
-        properties: { id: s.id, name: s.name },
+        properties: { id: s.id, name: s.name, metro: s.agency === 'metro' },
       })),
     }),
     [stopsData],
@@ -194,15 +210,18 @@ export function MapView() {
         return;
       }
       const f = e.features?.[0];
-      if (!f) return;
+      if (!f) {
+        if (selected) set({ selected: null });
+        return;
+      }
       if (f.layer.id === 'vehicles-circle') {
-        const p = f.properties as VehicleFeatureProps;
-        navigate(`/trip/${encodeURIComponent(p.key)}?tid=${encodeURIComponent(p.tripId)}`);
-      } else if (f.layer.id === 'stops-circle' || f.layer.id === 'hl-stops') {
+        set({ selected: (f.properties as VehicleFeatureProps).tripId });
+      } else if (f.layer.id === 'stops-circle' || f.layer.id === 'hl-stops' || f.layer.id === 'metro-stations') {
+        set({ selected: null });
         navigate(`/stop/${encodeURIComponent(String(f.properties.id))}`);
       }
     },
-    [navigate, pick],
+    [navigate, pick, selected, set],
   );
 
   const onLoad = useCallback(() => {
@@ -213,6 +232,7 @@ export function MapView() {
     map.on('styleimagemissing', (e: { id: string }) => e.id === 'bus-arrow' && addArrowImage(map));
   }, []);
 
+  const selectedVehicle = selected ? vehicles.find((x) => x.p.tripId === selected)?.v : undefined;
 
   return (
     <MapGL
@@ -222,7 +242,7 @@ export function MapView() {
       style={{ position: 'absolute', inset: 0 }}
       onLoad={onLoad}
       onClick={onClick}
-      interactiveLayerIds={['vehicles-circle', 'hl-stops', 'stops-circle']}
+      interactiveLayerIds={['vehicles-circle', 'hl-stops', 'metro-stations', 'stops-circle']}
       cursor={pick ? 'crosshair' : undefined}
       attributionControl
       dragRotate={false}
@@ -239,10 +259,12 @@ export function MapView() {
           id="stops-circle"
           type="circle"
           minzoom={14.5}
+          filter={['!', ['get', 'metro']]}
+          layout={{ visibility: showStops ? 'visible' : 'none' }}
           paint={{
             'circle-radius': ['interpolate', ['linear'], ['zoom'], 14.5, 2.5, 17, 6],
-            'circle-color': theme === 'dark' ? '#1b1f29' : '#ffffff',
-            'circle-stroke-color': theme === 'dark' ? '#9aa3b5' : '#5d6679',
+            'circle-color': dark ? '#1b1f29' : '#ffffff',
+            'circle-stroke-color': dark ? '#9aa3b5' : '#5d6679',
             'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 14.5, 1, 17, 2],
           }}
         />
@@ -250,7 +272,9 @@ export function MapView() {
           id="stops-label"
           type="symbol"
           minzoom={16.5}
+          filter={['!', ['get', 'metro']]}
           layout={{
+            visibility: showStops ? 'visible' : 'none',
             'text-field': ['get', 'name'],
             'text-font': ['Noto Sans Regular'],
             'text-size': 11,
@@ -258,11 +282,36 @@ export function MapView() {
             'text-anchor': 'top',
             'text-optional': true,
           }}
+          paint={{ 'text-color': dark ? '#cfd5e2' : '#3b4252', 'text-halo-color': dark ? '#0b0d12' : '#ffffff', 'text-halo-width': 1.4 }}
+        />
+        <Layer
+          id="metro-stations"
+          type="circle"
+          minzoom={11}
+          filter={['get', 'metro']}
+          layout={{ visibility: showStops ? 'visible' : 'none' }}
           paint={{
-            'text-color': theme === 'dark' ? '#cfd5e2' : '#3b4252',
-            'text-halo-color': theme === 'dark' ? '#0b0d12' : '#ffffff',
-            'text-halo-width': 1.4,
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 8],
+            'circle-color': '#1E3A8A',
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 16, 2.5],
           }}
+        />
+        <Layer
+          id="metro-label"
+          type="symbol"
+          minzoom={13.5}
+          filter={['get', 'metro']}
+          layout={{
+            visibility: showStops ? 'visible' : 'none',
+            'text-field': ['concat', 'Ⓜ ', ['get', 'name']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 11.5,
+            'text-offset': [0, 1.2],
+            'text-anchor': 'top',
+            'text-optional': true,
+          }}
+          paint={{ 'text-color': dark ? '#93c5fd' : '#1E3A8A', 'text-halo-color': dark ? '#0b0d12' : '#ffffff', 'text-halo-width': 1.5 }}
         />
       </Source>
 
@@ -273,7 +322,7 @@ export function MapView() {
           filter={['!', ['get', 'dashed']]}
           layout={{ 'line-join': 'round', 'line-cap': 'round' }}
           paint={{
-            'line-color': theme === 'dark' ? '#0b0d12' : '#ffffff',
+            'line-color': dark ? '#0b0d12' : '#ffffff',
             'line-width': ['+', ['get', 'width'], 3],
             'line-opacity': ['case', ['get', 'faded'], 0.4, 0.9],
           }}
@@ -300,7 +349,7 @@ export function MapView() {
           type="circle"
           paint={{
             'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'big'], 7, 3], 16, ['case', ['get', 'big'], 10, 6]],
-            'circle-color': theme === 'dark' ? '#14171f' : '#ffffff',
+            'circle-color': dark ? '#14171f' : '#ffffff',
             'circle-stroke-color': ['get', 'color'],
             'circle-stroke-width': ['case', ['get', 'big'], 4, 2.5],
             'circle-opacity': ['case', ['get', 'faded'], 0.5, 1],
@@ -331,8 +380,9 @@ export function MapView() {
           paint={{
             'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 9, 16, 13],
             'circle-color': ['get', 'color'],
-            'circle-stroke-color': '#ffffff',
-            'circle-stroke-width': 2,
+            'circle-stroke-color': ['case', ['get', 'sim'], dark ? '#0b0d12' : '#1E3A8A', '#ffffff'],
+            'circle-stroke-width': ['case', ['get', 'sim'], 3, 2],
+            'circle-opacity': ['case', ['get', 'sim'], 0.85, 1],
           }}
         />
         <Layer
@@ -348,6 +398,8 @@ export function MapView() {
           paint={{ 'text-color': ['get', 'text'] }}
         />
       </Source>
+
+      {selectedVehicle && <VehiclePopup v={selectedVehicle} onClose={() => set({ selected: null })} />}
 
       {pins.map((p) => (
         <Marker key={p.id} latitude={p.lat} longitude={p.lon} anchor="bottom">

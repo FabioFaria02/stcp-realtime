@@ -14,7 +14,7 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": false,
     "noEmit": true,
-    "types": ["vite/client", "vite-plugin-pwa/react", "node"]
+    "types": ["vite/client", "vite-plugin-pwa/client", "node"]
   },
   "include": ["src", "scripts", "proxy/handler.ts", "proxy/node.ts", "tests", "vite.config.ts", "vitest.config.ts"]
 }

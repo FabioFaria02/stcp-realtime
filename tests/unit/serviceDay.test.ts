@@ -4,12 +4,17 @@ import { tripDayType, tripKey } from '../../src/domain/tripKey';
 
 const tt = {
   services: [
-    { id: 'UTIL', type: 'U' as const },
-    { id: 'SAB', type: 'S' as const },
-    { id: 'DOM', type: 'D' as const },
+    { id: 'UTIL', type: 'U' as const, agency: 'stcp' as const },
+    { id: 'SAB', type: 'S' as const, agency: 'stcp' as const },
+    { id: 'DOM', type: 'D' as const, agency: 'stcp' as const },
+    { id: 'MU', type: 'U' as const, agency: 'metro' as const },
+    { id: 'MS', type: 'S' as const, agency: 'metro' as const },
+    { id: 'MD', type: 'D' as const, agency: 'metro' as const },
   ],
-  dates: { '20261123': [0], '20261121': [1] },
-  fallback: { U: [0], S: [1], D: [2] },
+  calendars: {
+    stcp: { dates: { '20261123': [0], '20261121': [1] }, fallback: { U: [0], S: [1], D: [2] } },
+    metro: { dates: { '20261123': [3] }, fallback: { U: [3], S: [4], D: [5] } },
+  },
 };
 
 describe('feriados e tipo de dia', () => {
@@ -30,14 +35,15 @@ describe('feriados e tipo de dia', () => {
 
 describe('servicesForDate', () => {
   it('usa o serviço exacto quando a data está no feed', () => {
-    expect(servicesForDate(tt, '20261123')).toEqual({ services: [0], estimated: false, dayType: 'U' });
+    expect(servicesForDate(tt, '20261123')).toEqual({ services: [0, 3], estimated: false, metroEstimated: false, dayType: 'U' });
   });
   it('feed expirado → horário equivalente pelo tipo de dia', () => {
-    expect(servicesForDate(tt, '20261202')).toMatchObject({ services: [0], estimated: true });
-    expect(servicesForDate(tt, '20261206')).toMatchObject({ services: [2], estimated: true });
+    expect(servicesForDate(tt, '20261202')).toMatchObject({ services: [0, 3], estimated: true, metroEstimated: true });
+    expect(servicesForDate(tt, '20261206')).toMatchObject({ services: [2, 5], estimated: true });
   });
   it('tipo de dia observado em tempo real sobrepõe-se (horário de sábado num feriado)', () => {
-    expect(servicesForDate(tt, '20261201', 'S')).toMatchObject({ services: [1], dayType: 'S' });
+    // só a STCP segue o tipo observado; o Metro mantém o seu calendário (feriado → domingo)
+    expect(servicesForDate(tt, '20261201', 'S')).toMatchObject({ services: [1, 5], dayType: 'S' });
   });
 });
 

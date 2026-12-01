@@ -1,6 +1,6 @@
 # STCP ao Vivo
 
-Autocarros da **STCP (Porto)** em tempo real: chegadas a cada paragem, mapa com os autocarros ao vivo, linhas e horários, seguimento de viagens e planeador de percursos A→B. Funciona como app no telemóvel (PWA).
+Autocarros da **STCP** e **Metro do Porto**: chegadas em tempo real, mapa com os veículos ao vivo, linhas e horários, seguimento de viagens, avisos de serviço, alertas de chegada e planeador de percursos A→B que combina autocarro e metro. Funciona como app no telemóvel (PWA).
 
 > ⚠️ Projeto não oficial, sem afiliação à STCP. Os dados vêm de serviços públicos da STCP e do Porto Digital e podem falhar ou mudar sem aviso.
 
@@ -16,6 +16,12 @@ Autocarros da **STCP (Porto)** em tempo real: chegadas a cada paragem, mapa com 
 - **Seguir viagem**: onde está o autocarro, número de frota, velocidade e hora prevista em cada paragem seguinte.
 - **Planeador A→B**: RAPTOR a correr no browser (Web Worker) sobre o horário GTFS. Aceita moradas e locais (Pelias), paragens, a localização atual ou um ponto tocado no mapa. A primeira ligação de cada itinerário mostra o tempo real.
 - **Pesquisa unificada**: paragens (por nome ou código, sem acentos e tolerante a erros), linhas e moradas.
+- **Metro do Porto**: estações, linhas e horários oficiais. O Metro não publica tempo real, por isso a posição dos metros no mapa é **estimada pelo horário** (e assinalada como tal).
+- **Avisos da STCP**: alterações de serviço (desvios, obras, paragens desativadas) por linha e paragem, com destaque para as que afetam as suas linhas favoritas.
+- **Alertas de chegada**: "avisa-me 5 min antes" numa viagem, com notificação. Funciona enquanto a app estiver aberta (também em segundo plano no Android e no computador).
+- **Casa, Trabalho e outros locais** guardados para planear com um toque; nomes personalizados para as paragens favoritas.
+- **Mapa**: escolher que linhas aparecem ao vivo; tocar num autocarro mostra linha, destino, atraso, frota e velocidade.
+- **Definições**: tema, cor de destaque, tamanho do texto, alto contraste, tempos relativos ("em 5 min") ou horas ("14:32"), ecrã inicial, intervalo de atualização, esconder linhas da madrugada, paragens/metro no mapa, **backup** (exportar/importar) dos favoritos e definições.
 - Tema claro, escuro ou automático. Instalável (PWA) e com horários disponíveis offline.
 
 ## Fontes de dados
@@ -26,6 +32,8 @@ Autocarros da **STCP (Porto)** em tempo real: chegadas a cada paragem, mapa com 
 | `stcp.pt/api/network/vehicles` | Posição dos autocarros (com `trip_id`) |
 | FIWARE Porto Digital (`broker.fiware.urbanplatform.portodigital.pt`) | GPS, número de frota, velocidade e hora da leitura |
 | GTFS STCP, [Dados Abertos do Porto](https://opendata.porto.digital/dataset/horarios-paragens-e-rotas-stcp) | Paragens, linhas, percursos e horários |
+| GTFS Metro do Porto, [Dados Abertos do Porto](https://opendata.porto.digital/dataset/horarios-paragens-e-rotas-metro-porto) | Estações, linhas e horários do Metro |
+| `stcp.pt/pt/alteracoes-de-servico` | Avisos (lidos pelo proxy) |
 | Pelias Porto Digital | Pesquisa de moradas e locais |
 | OpenFreeMap / OpenStreetMap | Mapa |
 
@@ -55,7 +63,7 @@ Browser → FIWARE e Pelias diretamente (têm CORS)
   - remove paragens sem serviço;
   - calcula o sentido de cada paragem;
   - comprime horários em padrões e perfis de tempos.
-- `proxy/handler.ts`: handler Fetch API com cache de 12 s, validação e CORS. Usado por `worker.ts` (Cloudflare) e `node.ts` (Render, VPS…).
+- `proxy/handler.ts`: handler Fetch API com cache (12 s no tempo real, 15 min nos avisos), validação e CORS. Rotas: `/realtime/:stop`, `/vehicles`, `/alerts`, `/alerts/:id`. Usado por `worker.ts` (Cloudflare) e `node.ts` (Render, VPS…).
 
 ## Desenvolvimento
 

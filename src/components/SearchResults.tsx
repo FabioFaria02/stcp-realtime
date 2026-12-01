@@ -8,6 +8,9 @@ import type { RouteRec, StopRec } from '../data/types';
 import { LineBadge } from './ui/LineBadge';
 import { SectionTitle } from './ui/Bits';
 import { towardsLabel } from './StopCard';
+import { useSettings } from '../stores/settings';
+import { usePlaces } from '../stores/places';
+import { Home as HomeIcon, Briefcase, Star } from 'lucide-react';
 
 export interface SearchHandlers {
   onStop: (s: StopRec) => void;
@@ -46,12 +49,26 @@ export function SearchResults({ query, handlers, showLines = true }: { query: st
   const q = query.trim();
 
   const stopHits = useMemo(() => (stops && q ? stops.search.search(q, 30) : []), [stops, q]);
-  const lineHits = useMemo(() => (routes && q && showLines ? searchRoutes(routes.list, q).slice(0, 6) : []), [routes, q, showLines]);
+  const hideNight = useSettings((s) => s.hideNight);
+  const saved = usePlaces((s) => s.places);
+  const lineHits = useMemo(
+    () => (routes && q && showLines ? searchRoutes(routes.list.filter((r) => !hideNight || !r.night), q).slice(0, 6) : []),
+    [routes, q, showLines, hideNight],
+  );
 
   if (!q) {
     return (
       <div className="pb-6">
         {handlers.onMyLocation && <Row icon={<LocateFixed size={18} className="text-sky-500" />} title="A minha localização" onClick={handlers.onMyLocation} />}
+        {saved.map((p) => (
+          <Row
+            key={p.id}
+            icon={p.kind === 'home' ? <HomeIcon size={18} className="text-accent" /> : p.kind === 'work' ? <Briefcase size={18} className="text-accent" /> : <Star size={18} className="text-accent" />}
+            title={p.label}
+            sub={p.address}
+            onClick={() => handlers.onPlace({ id: p.id, label: p.label, sub: p.address, lat: p.lat, lon: p.lon })}
+          />
+        ))}
         {recents.items.length > 0 && (
           <>
             <SectionTitle
@@ -109,13 +126,19 @@ export function SearchResults({ query, handlers, showLines = true }: { query: st
           <SectionTitle>Paragens</SectionTitle>
           {stopHits.map((s) => (
             <button key={s.id} onClick={() => handlers.onStop(s)} className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
-              <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
-                <Bus size={18} />
+              <span
+                className={
+                  s.agency === 'metro'
+                    ? 'mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-900 text-[15px] font-black text-white'
+                    : 'mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent'
+                }
+              >
+                {s.agency === 'metro' ? 'M' : <Bus size={18} />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                   <span className="truncate text-[15px] font-semibold">{s.name}</span>
-                  <span className="shrink-0 text-[12px] font-medium text-faint">{s.id}</span>
+                  <span className="shrink-0 text-[12px] font-medium text-faint">{s.agency === 'metro' ? 'Metro' : s.id}</span>
                 </span>
                 {s.towards.length > 0 && <span className="block truncate text-[12.5px] text-muted">{towardsLabel(s)}</span>}
                 <StopRoutes s={s} routes={routes?.byId} />

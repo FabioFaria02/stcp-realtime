@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Share2, Star, CalendarClock, AlertTriangle, Navigation } from 'lucide-react';
+import { Share2, Star, CalendarClock, AlertTriangle, Navigation, Pencil } from 'lucide-react';
 import clsx from 'clsx';
 import { useRoutes, useShapes, useStops } from '../data/static';
 import { useStopDepartures } from '../hooks/useStopDepartures';
@@ -15,6 +15,8 @@ import { BackButton, Banner, Chip, Empty, IconButton, SkeletonRows } from '../co
 import { LineBadge } from '../components/ui/LineBadge';
 import { towardsLabel } from '../components/StopCard';
 import { ago } from '../domain/format';
+import { alertsForLines, useServiceAlerts } from '../api/alerts';
+import { AlertCard } from '../components/AlertCard';
 
 export function StopPage() {
   const { id = '' } = useParams();
@@ -27,6 +29,9 @@ export function StopPage() {
   const [filter, setFilter] = useState<string | null>(null);
   const { departures, realtime, estimated, loading } = useStopDepartures(stopId, { horizonMin: 180 });
   const fav = useFavorites((s) => s.stops.includes(stopId));
+  const custom = useFavorites((s) => s.names[stopId]);
+  const rename = useFavorites((s) => s.rename);
+  const { data: serviceAlerts } = useServiceAlerts();
   const toggleFav = useFavorites((s) => s.toggleStop);
   const pushRecent = useRecents((s) => s.push);
   const setSnap = useUi((s) => s.setSnap);
@@ -68,6 +73,8 @@ export function StopPage() {
   );
 
   const shown = filter ? departures.filter((d) => d.short === filter) : departures;
+  const stopAlerts = alertsForLines(serviceAlerts, stopRoutes.map((r) => r.short));
+  const isMetro = stop?.agency === 'metro';
 
   if (isLoading) return <SkeletonRows n={6} />;
   if (!stop)
@@ -97,9 +104,26 @@ export function StopPage() {
       <header data-sheet-drag className="flex items-start gap-1 px-3 pt-1">
         <BackButton />
         <div className="min-w-0 flex-1 pt-1.5">
-          <h1 className="text-[22px] leading-tight font-bold tracking-tight">{stop.name}</h1>
+          <h1 className="text-[22px] leading-tight font-bold tracking-tight">
+            {custom ?? stop.name}
+            {fav && (
+              <button
+                aria-label="Dar um nome a esta paragem"
+                className="ml-1.5 inline-grid h-7 w-7 place-items-center rounded-full align-middle text-faint hover:bg-surface-2"
+                onClick={() => {
+                  const n = window.prompt('Nome para esta paragem (deixe vazio para repor):', custom ?? '');
+                  if (n !== null) rename(stop.id, n);
+                }}
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+          </h1>
           <p className="mt-0.5 text-[13px] text-muted">
-            <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-semibold text-fg">{stop.id}</span>
+            {custom && <>{stop.name} · </>}
+            <span className={isMetro ? 'rounded-md bg-blue-900 px-1.5 py-0.5 font-semibold text-white' : 'rounded-md bg-surface-2 px-1.5 py-0.5 font-semibold text-fg'}>
+              {isMetro ? 'Metro do Porto' : stop.id}
+            </span>
             {stop.towards.length > 0 && <> · {towardsLabel(stop)}</>}
           </p>
         </div>
@@ -124,7 +148,9 @@ export function StopPage() {
 
       <div className="flex items-center justify-between px-5 pt-1 pb-1 text-[12px] text-muted">
         <span>
-          {realtime.isError ? (
+          {isMetro ? (
+            'Horários do Metro (sem tempo real público)'
+          ) : realtime.isError ? (
             <span className="text-warn">Tempo real indisponível · horário programado</span>
           ) : realtime.data ? (
             <>Atualizado {ago(new Date(realtime.dataUpdatedAt).toISOString(), now)}</>
@@ -138,6 +164,14 @@ export function StopPage() {
           </Link>
         </span>
       </div>
+
+      {stopAlerts.length > 0 && (
+        <div className="mx-3 my-2 divide-y divide-line overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/[.04]">
+          {stopAlerts.slice(0, 3).map((a) => (
+            <AlertCard key={a.id} a={a} compact />
+          ))}
+        </div>
+      )}
 
       {estimated && (
         <Banner tone="info">

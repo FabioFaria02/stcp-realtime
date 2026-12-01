@@ -2,9 +2,11 @@
 // e consumidos pela app e pelo planeador.
 
 export type DayType = 'U' | 'S' | 'D'; // Útil, Sábado, Domingo/Feriado
+export type Agency = 'stcp' | 'metro';
 
 export interface StopRec {
   id: string;
+  agency: Agency;
   name: string;
   lat: number;
   lon: number;
@@ -25,6 +27,7 @@ export interface RouteDir {
 
 export interface RouteRec {
   id: string;
+  agency: Agency;
   short: string;
   long: string;
   color: string;
@@ -34,12 +37,29 @@ export interface RouteRec {
   dirs: RouteDir[];
 }
 
+export interface FeedInfo {
+  agency: Agency;
+  start: string; // yyyymmdd
+  end: string;
+  version: string;
+  source: string;
+}
+
 export interface FeedMeta {
   generatedAt: string;
-  feedStart: string; // yyyymmdd
+  /** validade do feed STCP (compatibilidade) */
+  feedStart: string;
   feedEnd: string;
   version: string;
   source: string;
+  feeds: FeedInfo[];
+}
+
+export interface AgencyCalendar {
+  /** yyyymmdd -> índices dos serviços activos nessa data */
+  dates: Record<string, number[]>;
+  /** serviços a usar para datas fora da validade do feed, por tipo de dia */
+  fallback: Record<DayType, number[]>;
 }
 
 export interface StopsFile {
@@ -70,11 +90,8 @@ export type TripRow = [string, number, number, number, number];
 
 export interface TimetableFile {
   meta: FeedMeta;
-  services: { id: string; type: DayType }[];
-  /** yyyymmdd -> índice do serviço activo nessa data */
-  dates: Record<string, number[]>;
-  /** serviço a usar para datas fora da validade do feed, por tipo de dia */
-  fallback: Record<DayType, number[]>;
+  services: { id: string; type: DayType; agency: Agency }[];
+  calendars: Record<Agency, AgencyCalendar>;
   patterns: Pattern[];
   trips: TripRow[];
 }

@@ -5,6 +5,7 @@ import type { Departure } from '../domain/departures';
 import { clock, relativeLabel } from '../domain/format';
 import { LineBadge } from './ui/LineBadge';
 import { LiveIcon } from './ui/LiveIcon';
+import { useSettings } from '../stores/settings';
 
 export function tripHref(d: Departure, stopId?: string): string {
   const p = new URLSearchParams();
@@ -15,14 +16,15 @@ export function tripHref(d: Departure, stopId?: string): string {
 }
 
 export function delayText(d: Departure): { text: string; tone: 'ok' | 'late' | 'early' | 'muted' } {
-  if (!d.live) return { text: `Programado · ${clock(d.time)}`, tone: 'muted' };
+  if (!d.live) return { text: `${d.route?.agency === 'metro' ? 'Horário' : 'Programado'} · ${clock(d.time)}`, tone: 'muted' };
   if (d.delayMin == null || Math.abs(d.delayMin) < 1) return { text: `A horas · ${clock(d.time)}`, tone: 'ok' };
   if (d.delayMin > 0) return { text: `${d.delayMin} min atrasado · ${clock(d.time)}`, tone: 'late' };
   return { text: `${-d.delayMin} min adiantado · ${clock(d.time)}`, tone: 'early' };
 }
 
 export function TimeBlock({ d, now, compact }: { d: Departure; now: number; compact?: boolean }) {
-  const rel = relativeLabel(d.time, now);
+  const fmt = useSettings((s) => s.timeFormat);
+  const rel = fmt === 'clock' ? { value: clock(d.time), unit: '' } : relativeLabel(d.time, now);
   return (
     <div className={clsx('flex shrink-0 flex-col items-end leading-none', d.live ? 'text-live' : 'text-fg')}>
       <div className="flex items-start gap-0.5">

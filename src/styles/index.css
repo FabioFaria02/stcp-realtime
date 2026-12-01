@@ -198,3 +198,38 @@ label:has(> input:focus-visible),
 label:has(input:focus-visible) {
   box-shadow: 0 0 0 2px var(--accent);
 }
+
+/* Tamanho do texto (definições): escala o conteúdo do painel */
+.ui-scale {
+  zoom: var(--ui-scale, 1);
+}
+
+/* Alto contraste */
+[data-contrast='high'] {
+  --muted: #2b3240;
+  --faint: #4b5468;
+  --border: rgb(15 23 42 / 0.28);
+  --surface-2: #e9ebf0;
+}
+[data-theme='dark'][data-contrast='high'] {
+  --bg: #000;
+  --surface: #0b0d12;
+  --surface-2: #171a22;
+  --muted: #d4d9e4;
+  --faint: #b3bac9;
+  --border: rgb(255 255 255 / 0.3);
+  --text: #fff;
+}
+
+/* Cartão do veículo no mapa */
+.vehicle-popup .maplibregl-popup-content {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.vehicle-popup .maplibregl-popup-tip {
+  border-top-color: var(--surface) !important;
+  border-bottom-color: var(--surface) !important;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, CircleDot, Flag, Footprints, MapPinned, ChevronRight, ChevronLeft, Clock, AlertTriangle, CalendarClock } from 'lucide-react';
+import { Home as HomeIcon, Briefcase, MapPin, ArrowUpDown, CircleDot, Flag, Footprints, MapPinned, ChevronRight, ChevronLeft, Clock, AlertTriangle, CalendarClock } from 'lucide-react';
 import clsx from 'clsx';
 import { useRoutes, useShapes, useStops, useTimetable } from '../data/static';
 import { reverseGeocode } from '../api/geocode';
@@ -11,6 +11,7 @@ import { useServiceDay } from '../hooks/useServiceDay';
 import { useMapOverlay } from '../hooks/useMapOverlay';
 import { useMapStore, type ShapeOverlay } from '../stores/map';
 import { useRecents } from '../stores/recents';
+import { usePlaces } from '../stores/places';
 import { useUi } from '../stores/ui';
 import { usePlanner } from '../planner/usePlanner';
 import type { Itinerary, Leg, Place } from '../planner/raptor';
@@ -59,7 +60,7 @@ function LegChain({ it, routes }: { it: Itinerary; routes: ReturnType<typeof use
 }
 
 function FirstBusLive({ leg, ymd }: { leg: Extract<Leg, { kind: 'bus' }>; ymd: string }) {
-  const rt = useRealtime(leg.fromStop);
+  const rt = useRealtime(leg.fromStop, { enabled: !leg.tripKey.startsWith('M:') });
   const a = rt.data?.arrivals.find((x) => tripKey(x.tripId) === leg.tripKey);
   if (!a) return null;
   const sched = serviceSecondsToDate(ymd, leg.start).getTime();
@@ -87,6 +88,7 @@ export default function PlannerPage() {
   const { data: shapes } = useShapes();
   const { data: tt } = useTimetable();
   const pushRecent = useRecents((s) => s.push);
+  const savedPlaces = usePlaces((s) => s.places);
   const setSnap = useUi((s) => s.setSnap);
 
   const clockNow = lisbonClock(new Date(now));
@@ -316,9 +318,27 @@ export default function PlannerPage() {
       </div>
 
       {!to || !from ? (
-        <Empty icon={<Flag />} title="Para onde quer ir?">
-          Escolha uma morada, um local ou uma paragem. Calculamos o melhor percurso com os autocarros da STCP.
-        </Empty>
+        <>
+          {savedPlaces.length > 0 && (
+            <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-2" data-no-drag>
+              {savedPlaces.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setPlace('to', { lat: p.lat, lon: p.lon, name: p.label })}
+                  className="flex shrink-0 items-center gap-2 rounded-full border border-line py-1.5 pr-3.5 pl-1.5 text-[13.5px] font-semibold"
+                >
+                  <span className="grid h-7 w-7 place-items-center rounded-full bg-accent-soft text-accent">
+                    {p.kind === 'home' ? <HomeIcon size={15} /> : p.kind === 'work' ? <Briefcase size={15} /> : <MapPin size={15} />}
+                  </span>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <Empty icon={<Flag />} title="Para onde quer ir?">
+            Escolha uma morada, um local ou uma paragem. Calculamos o melhor percurso com autocarros da STCP e Metro.
+          </Empty>
+        </>
       ) : loading && !its.length ? (
         <SkeletonRows n={4} />
       ) : res?.error ? (
