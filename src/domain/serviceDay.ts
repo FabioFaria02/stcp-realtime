@@ -1,4 +1,4 @@
-import type { DayType, TimetableFile } from '../data/types';
+import type { Agency, DayType, TimetableFile } from '../data/types';
 
 // ---------- Datas no fuso de Lisboa ----------
 
@@ -111,26 +111,40 @@ export function dayTypeOf(ymd: string): DayType {
 
 export interface ActiveServices {
   services: number[];
-  /** true quando a data está fora do período do GTFS e usamos um horário equivalente */
+  /** true quando a data está fora do período do GTFS da STCP e usamos um horário equivalente */
   estimated: boolean;
+  /** idem para o Metro */
+  metroEstimated: boolean;
   dayType: DayType;
 }
 
-/**
- * Serviços activos numa data. Se a data não estiver no GTFS (feed expirado ou ainda não publicado),
- * usa o horário mais recente do mesmo tipo de dia. `dayTypeOverride` permite usar o tipo de dia
- * observado em tempo real (ex.: a STCP às vezes faz horário de sábado num feriado).
- */
-export function servicesForDate(tt: Pick<TimetableFile, 'dates' | 'fallback' | 'services'>, ymd: string, dayTypeOverride?: DayType | null): ActiveServices {
-  const exact = tt.dates[ymd];
-  if (exact && exact.length && !dayTypeOverride) {
+type Calendars = Pick<TimetableFile, 'calendars' | 'services'>;
+
+function forAgency(tt: Calendars, agency: Agency, ymd: string, override?: DayType | null) {
+  const cal = tt.calendars[agency];
+  if (!cal) return { services: [] as number[], estimated: false, dayType: override ?? dayTypeOf(ymd) };
+  const exact = cal.dates[ymd];
+  if (exact?.length && (!override || tt.services[exact[0]].type === override)) {
     return { services: exact, estimated: false, dayType: tt.services[exact[0]].type };
   }
-  if (exact && exact.length && dayTypeOverride && tt.services[exact[0]].type === dayTypeOverride) {
-    return { services: exact, estimated: false, dayType: dayTypeOverride };
-  }
-  const dt = dayTypeOverride ?? dayTypeOf(ymd);
-  return { services: tt.fallback[dt] ?? [], estimated: true, dayType: dt };
+  const dt = override ?? dayTypeOf(ymd);
+  return { services: cal.fallback[dt] ?? [], estimated: true, dayType: dt };
+}
+
+/**
+ * Serviços activos numa data, para todas as operadoras. Se a data não estiver no GTFS (feed expirado
+ * ou ainda não publicado), usa o horário mais recente do mesmo tipo de dia. `dayTypeOverride` é o
+ * tipo de dia observado em tempo real na STCP (ex.: horário de sábado num feriado) e só se aplica à STCP.
+ */
+export function servicesForDate(tt: Calendars, ymd: string, dayTypeOverride?: DayType | null): ActiveServices {
+  const stcp = forAgency(tt, 'stcp', ymd, dayTypeOverride);
+  const metro = forAgency(tt, 'metro', ymd);
+  return {
+    services: [...stcp.services, ...metro.services],
+    estimated: stcp.estimated,
+    metroEstimated: metro.estimated,
+    dayType: stcp.dayType,
+  };
 }
 
 export const DAY_TYPE_LABEL: Record<DayType, string> = {

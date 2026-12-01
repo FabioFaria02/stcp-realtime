@@ -24,7 +24,7 @@ describe('estimateProgress', () => {
 });
 
 describe('mergeDepartures', () => {
-  const route = { id: '200', short: '200', long: '', color: '#000', text: '#fff', sort: 1, night: false, dirs: [] };
+  const route = { id: '200', agency: 'stcp' as const, short: '200', long: '', color: '#000', text: '#fff', sort: 1, night: false, dirs: [] };
   const byShort = new Map([['200', route]]);
   const byId = byShort;
   const now = Date.parse('2026-12-01T14:00:00Z');

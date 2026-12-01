@@ -5,6 +5,7 @@ import { useRoutes } from '../data/static';
 import { searchRoutes } from '../data/search';
 import { useFavorites } from '../stores/favorites';
 import { useUi } from '../stores/ui';
+import { useSettings } from '../stores/settings';
 import { BackButton, SectionTitle, SkeletonRows } from '../components/ui/Bits';
 import { LineBadge } from '../components/ui/LineBadge';
 import type { RouteRec } from '../data/types';
@@ -31,8 +32,10 @@ export default function LinesPage() {
 
   const list = useMemo(() => (routes ? (q ? searchRoutes(routes.list, q) : routes.list) : []), [routes, q]);
   if (!routes) return <SkeletonRows n={8} />;
-  const day = list.filter((r) => !r.night);
-  const night = list.filter((r) => r.night);
+  const day = list.filter((r) => !r.night && r.agency === 'stcp');
+  const hideNight = useSettings((s) => s.hideNight);
+  const night = hideNight ? [] : list.filter((r) => r.night && r.agency === 'stcp');
+  const metro = list.filter((r) => r.agency === 'metro');
   const favList = q ? [] : favs.map((id) => routes.byId.get(id)).filter((r) => !!r);
 
   return (
@@ -58,6 +61,10 @@ export default function LinesPage() {
       )}
       {day.length > 0 && <SectionTitle>Diurnas</SectionTitle>}
       {day.map((r) => (
+        <LineItem key={r.id} r={r} />
+      ))}
+      {metro.length > 0 && <SectionTitle>Metro do Porto</SectionTitle>}
+      {metro.map((r) => (
         <LineItem key={r.id} r={r} />
       ))}
       {night.length > 0 && (

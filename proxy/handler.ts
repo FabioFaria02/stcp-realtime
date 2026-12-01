@@ -51,6 +51,22 @@ export interface VehicleOut {
   ts: string | null;
 }
 
+export interface ServiceAlert {
+  id: string;
+  title: string;
+  /** texto da data tal como publicado (ex.: "A PARTIR 1 DEZEMBRO 2026") */
+  date: string;
+  /** linhas afectadas (nomes curtos, ex.: "200", "5M"); vazio = várias/indefinido */
+  lines: string[];
+  summary: string;
+  url: string;
+}
+
+export interface AlertsOut {
+  alerts: ServiceAlert[];
+  updatedAt: string;
+}
+
 export interface VehiclesOut {
   vehicles: VehicleOut[];
   updatedAt: string;
@@ -60,10 +76,10 @@ export interface VehiclesOut {
 
 const memo = new Map<string, { at: number; value: Promise<unknown> }>();
 
-function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+function cached<T>(key: string, fn: () => Promise<T>, ttl = TTL_MS): Promise<T> {
   const now = Date.now();
   const hit = memo.get(key);
-  if (hit && now - hit.at < TTL_MS) return hit.value as Promise<T>;
+  if (hit && now - hit.at < ttl) return hit.value as Promise<T>;
   const value = fn();
   memo.set(key, { at: now, value });
   value.catch(() => memo.delete(key));
@@ -207,6 +223,98 @@ async function vehicles(): Promise<VehiclesOut> {
   return { vehicles: [...byTrip.values()], updatedAt: new Date().toISOString() };
 }
 
+// ---------------------------------------------------------------- avisos (alterações de serviço)
+
+const NAMED: Record<string, string> = {
+  nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’',
+  ndash: '–', mdash: '—', hellip: '…', ordm: 'º', ordf: 'ª', euro: '€', deg: '°', laquo: '«', raquo: '»', middot: '·',
+};
+const ACC: Record<string, string> = { acute: '\u0301', grave: '\u0300', tilde: '\u0303', circ: '\u0302', cedil: '\u0327', uml: '\u0308' };
+const decodeEntities = (t: string) =>
+  t
+    .replace(/&#x([0-9a-f]+);/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_m, n: string) => String.fromCodePoint(+n))
+    .replace(/&([a-zA-Z]+);/g, (m, name: string) => {
+      if (NAMED[name]) return NAMED[name];
+      const k = name.match(/^([a-zA-Z])(acute|grave|tilde|circ|cedil|uml)$/);
+      return k ? (k[1] + ACC[k[2]]).normalize('NFC') : m;
+    });
+const textOf = (h: string) => decodeEntities(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+export function parseAlerts(html: string): ServiceAlert[] {
+  const out: ServiceAlert[] = [];
+  const cards = html.split(/<div class="card regular-shadow">/).slice(1);
+  for (const c of cards) {
+    const href = c.match(/href="(\/pt\/viajar\/alteracoes-de-servico\/[^"]+)"/)?.[1];
+    const title = c.match(/class="list-change-title">([\s\S]*?)<\/span>/)?.[1];
+    if (!href || !title) continue;
+    const date = c.match(/class="date">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    const lines = [...c.matchAll(/class="line[^"]*"[^>]*>([^<]+)</g)].map((m) => textOf(m[1])).filter(Boolean);
+    const summary = c.match(/class="resume">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    out.push({
+      id: href.split('/').pop()!,
+      title: textOf(title),
+      date: textOf(date),
+      lines: [...new Set(lines)],
+      summary: textOf(summary),
+      url: `${STCP}${href}`,
+    });
+  }
+  return out;
+}
+
+export interface AlertDetailOut {
+  id: string;
+  title: string;
+  paragraphs: string[];
+  images: string[];
+  url: string;
+}
+
+export function parseAlertDetail(id: string, html: string): AlertDetailOut {
+  const title = textOf(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '');
+  const bodies = [...html.matchAll(/<div class="card-body"\s*>([\s\S]*?)<\/div>\s*<\/div>/g)].map((m) => m[1]);
+  const paragraphs: string[] = [];
+  const images: string[] = [];
+  for (const b of bodies) {
+    for (const m of b.matchAll(/<img[^>]+src="([^"]+)"/g)) images.push(decodeEntities(m[1]));
+    for (const m of b.matchAll(/<a[^>]+href="([^"]+\.(?:jpe?g|png|webp))"/gi)) images.push(decodeEntities(m[1]));
+    const text = decodeEntities(
+      b
+        .replace(/<(br|\/p|\/li|\/h\d|\/div)[^>]*>/gi, '\n')
+        .replace(/<\/(strong|b)>/gi, '\n')
+        .replace(/<[^>]+>/g, ' '),
+    );
+    for (const line of text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim())) if (line.length > 1) paragraphs.push(line);
+  }
+  return { id, title, paragraphs: paragraphs.slice(0, 40), images: [...new Set(images)].slice(0, 6), url: `${STCP}/pt/viajar/alteracoes-de-servico/${id}` };
+}
+
+async function alertDetail(id: string): Promise<AlertDetailOut> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(`${STCP}/pt/viajar/alteracoes-de-servico/${encodeURIComponent(id)}`, { signal: ctl.signal, headers: { 'user-agent': 'stcp-realtime-proxy', accept: 'text/html' } });
+    if (r.status === 404) throw new HttpError(404, 'Aviso não encontrado');
+    if (!r.ok) throw new HttpError(502, `STCP respondeu ${r.status}`);
+    return parseAlertDetail(id, await r.text());
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function alerts(): Promise<AlertsOut> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(`${STCP}/pt/alteracoes-de-servico`, { signal: ctl.signal, headers: { 'user-agent': 'stcp-realtime-proxy', accept: 'text/html' } });
+    if (!r.ok) throw new HttpError(502, `STCP respondeu ${r.status}`);
+    return { alerts: parseAlerts(await r.text()), updatedAt: new Date().toISOString() };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 // ---------------------------------------------------------------- HTTP
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
@@ -244,6 +352,12 @@ export async function handle(req: Request, env: Env = {}): Promise<Response> {
   try {
     if (path === '' || path === '/health') return json({ ok: true }, 200, cors);
     if (path === '/vehicles') return json(await cached('vehicles', vehicles), 200, cors);
+    const am = path.match(/^\/alerts\/([a-z0-9ºª%-]{3,200})$/i);
+    if (am) {
+      const id = decodeURIComponent(am[1]);
+      return json(await cached(`alert:${id}`, () => alertDetail(id), 60 * 60_000), 200, { ...cors, 'cache-control': 'public, max-age=1800' });
+    }
+    if (path === '/alerts') return json(await cached('alerts', alerts, 15 * 60_000), 200, { ...cors, 'cache-control': 'public, max-age=300' });
     const m = path.match(/^\/realtime\/([A-Za-z0-9]{1,12})$/);
     if (m) {
       const id = m[1].toUpperCase();

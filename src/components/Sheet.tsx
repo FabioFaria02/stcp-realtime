@@ -80,7 +80,7 @@ export function Sheet({ children }: { children: ReactNode }) {
     return (
       <aside className="absolute top-3 bottom-3 left-3 z-20 flex w-[420px] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-card">
         <div ref={scroller} className="scroll-thin flex-1 overflow-y-auto">
-          {children}
+          <div className="ui-scale">{children}</div>
         </div>
       </aside>
     );
@@ -107,7 +107,7 @@ export function Sheet({ children }: { children: ReactNode }) {
         />
       </div>
       <div ref={scroller} className={clsx('scroll-thin min-h-0 flex-1 overscroll-contain', snap === 'peek' ? 'overflow-hidden' : 'overflow-y-auto')}>
-        {children}
+        <div className="ui-scale">{children}</div>
       </div>
     </section>
   );

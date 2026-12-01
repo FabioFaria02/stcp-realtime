@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useRealtime } from '../api/realtime';
-import { useRoutes, useTimetable } from '../data/static';
+import { useRoutes, useStops, useTimetable } from '../data/static';
 import { mergeDepartures, type Departure, type ScheduledWithDate } from '../domain/departures';
 import { serviceSecondsToDate } from '../domain/serviceDay';
 import { useServiceDay } from './useServiceDay';
@@ -9,7 +9,10 @@ import { useNow } from './useNow';
 /** Partidas de uma paragem: tempo real + horário programado (fallback e horizonte alargado). */
 export function useStopDepartures(stopId: string | undefined, opts: { horizonMin?: number; limit?: number; enabled?: boolean } = {}) {
   const horizon = (opts.horizonMin ?? 120) * 60;
-  const rt = useRealtime(stopId, { enabled: opts.enabled });
+  const { data: stops } = useStops();
+  const agency = stopId ? stops?.byId.get(stopId)?.agency : undefined;
+  // O Metro não tem tempo real público: só horário
+  const rt = useRealtime(stopId, { enabled: opts.enabled !== false && agency === 'stcp' });
   const { data: tt } = useTimetable();
   const { data: routes } = useRoutes();
   const day = useServiceDay();
@@ -30,7 +33,7 @@ export function useStopDepartures(stopId: string | undefined, opts: { horizonMin
   const departures = useMemo<Departure[]>(() => {
     if (!routes) return [];
     return mergeDepartures({
-      realtime: rt.data?.arrivals,
+      realtime: agency === 'stcp' ? rt.data?.arrivals : null,
       scheduled,
       byShort: routes.byShort,
       byId: routes.byId,
@@ -42,7 +45,8 @@ export function useStopDepartures(stopId: string | undefined, opts: { horizonMin
   return {
     departures,
     realtime: rt,
-    estimated: day?.today.estimated ?? false,
-    loading: (rt.isLoading && !rt.isError) || !tt || !routes,
+    agency,
+    estimated: (agency === 'metro' ? day?.today.metroEstimated : day?.today.estimated) ?? false,
+    loading: (agency === 'stcp' && rt.isLoading && !rt.isError) || !tt || !routes || !stops,
   };
 }

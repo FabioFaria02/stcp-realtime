@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useRoutes, useShapes, useStops, useTimetable } from '../data/static';
 import { useRealtime, useVehicles } from '../api/realtime';
 import { useNow } from '../hooks/useNow';
+import { useMetroVehicles } from '../hooks/useLiveVehicles';
 import { useServiceDay } from '../hooks/useServiceDay';
 import { useMapOverlay } from '../hooks/useMapOverlay';
 import { useMapStore } from '../stores/map';
@@ -16,6 +17,7 @@ import { ago, clock, secToClock } from '../domain/format';
 import { BackButton, Empty, IconButton, SkeletonRows } from '../components/ui/Bits';
 import { LineBadge } from '../components/ui/LineBadge';
 import { LiveIcon } from '../components/ui/LiveIcon';
+import { AlertButton } from '../components/AlertButton';
 
 export function TripPage() {
   const { key: rawKey = '' } = useParams();
@@ -28,8 +30,8 @@ export function TripPage() {
   const { data: routes } = useRoutes();
   const { data: shapes } = useShapes();
   const day = useServiceDay();
-  const vehicles = useVehicles(true);
-  const rt = useRealtime(originStop ?? undefined);
+  const vehicles = useVehicles(!key.startsWith('M:'));
+  const rt = useRealtime(originStop ?? undefined, { enabled: !key.startsWith('M:') });
   const now = useNow(5_000);
   const [follow, setFollow] = useState(true);
   const setSnap = useUi((s) => s.setSnap);
@@ -49,7 +51,9 @@ export function TripPage() {
   const times = useMemo(() => (row && tt ? tt.times(row) : []), [row, tt]);
   const patternStops = useMemo(() => (pattern && stops ? pattern.stops.map((id) => stops.byId.get(id)) : []), [pattern, stops]);
 
-  const vehicle = vehicles.data?.vehicles.find((v) => tripKey(v.tripId) === key || v.tripId === tid);
+  const isMetro = route?.agency === 'metro';
+  const metroVehicles = useMetroVehicles(isMetro);
+  const vehicle = isMetro ? metroVehicles.find((v) => v.tripId === key) : vehicles.data?.vehicles.find((v) => tripKey(v.tripId) === key || v.tripId === tid);
   const nowSec = (now - serviceSecondsToDate(serviceYmd, 0).getTime()) / 1000;
 
   // Atraso: preferir a previsão da STCP na paragem de origem; senão inferir pela posição GPS
@@ -66,8 +70,9 @@ export function TripPage() {
     delay = (new Date(rtArrival.eta).getTime() - serviceSecondsToDate(serviceYmd, times[originIdx]).getTime()) / 1000;
     official = true;
   }
-  const live = !!vehicle || !!rtArrival;
+  const live = (!!vehicle && !isMetro) || !!rtArrival;
   const pos = progress?.pos ?? (live ? -1 : times.findIndex((t) => t > nowSec) - 0.5);
+  const simulated = isMetro && !!vehicle;
   const projected = projectTimes(times, live ? delay : 0, Math.ceil(Math.max(0, pos)), !official);
   // Para o rótulo, preferir o atraso calculado pela própria STCP
   const delayMin = official && rtArrival?.delay != null ? Math.round(rtArrival.delay) : Math.round((official ? delay : Math.max(delay, -60)) / 60);
@@ -151,7 +156,9 @@ export function TripPage() {
               <LiveIcon size={11} /> Ao vivo
             </span>
           ) : (
-            <span className="rounded-full bg-surface-2 px-2.5 py-1 font-semibold text-muted">{finished ? 'Viagem terminada' : 'Programado'}</span>
+            <span className="rounded-full bg-surface-2 px-2.5 py-1 font-semibold text-muted">
+              {finished ? 'Viagem terminada' : simulated ? 'Em circulação · posição estimada' : 'Programado'}
+            </span>
           )}
           {live && (
             <span className={clsx('rounded-full px-2.5 py-1 font-semibold', delayMin > 1 ? 'bg-red-500/10 text-late' : delayMin < -1 ? 'bg-amber-500/12 text-warn' : 'bg-surface-2 text-fg')}>
@@ -166,6 +173,22 @@ export function TripPage() {
           {vehicle?.speed != null && <span className="text-muted">{Math.round(vehicle.speed)} km/h</span>}
           {vehicle?.ts && <span className="text-faint">GPS {ago(vehicle.ts, now)}</span>}
         </div>
+        {originStop && originIdx >= 0 && !finished && (live ? pos < originIdx : times[originIdx] > nowSec) && stops.byId.get(originStop) && (
+          <div className="mt-3 pl-1">
+            <AlertButton
+              alert={{
+                stopId: originStop,
+                stopName: stops.byId.get(originStop)!.name,
+                tripKey: key,
+                routeId: pattern.route,
+                short: route?.short ?? pattern.route,
+                headsign: pattern.headsign,
+                eta: serviceSecondsToDate(serviceYmd, projected[originIdx]).toISOString(),
+                live: !isMetro,
+              }}
+            />
+          </div>
+        )}
       </header>
 
       <ol ref={listRef} className="relative px-4" aria-label="Paragens da viagem">

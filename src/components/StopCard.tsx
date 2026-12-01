@@ -16,6 +16,7 @@ export function towardsLabel(s: StopRec): string {
 export function StopCard({ stop, dist, now, maxGroups = 3 }: { stop: StopRec; dist?: number; now: number; maxGroups?: number }) {
   const { departures, loading, realtime } = useStopDepartures(stop.id, { horizonMin: 90 });
   const fav = useFavorites((s) => s.stops.includes(stop.id));
+  const custom = useFavorites((s) => s.names[stop.id]);
   const toggle = useFavorites((s) => s.toggleStop);
   const groups = groupByLine(departures).slice(0, maxGroups);
 
@@ -23,9 +24,12 @@ export function StopCard({ stop, dist, now, maxGroups = 3 }: { stop: StopRec; di
     <article className="mx-3 mb-3 overflow-hidden rounded-3xl border border-line bg-surface">
       <div className="flex items-start gap-2 px-4 pt-3.5 pb-1">
         <Link to={`/stop/${encodeURIComponent(stop.id)}`} className="min-w-0 flex-1">
-          <h3 className="truncate text-[16px] font-bold">{stop.name}</h3>
+          <h3 className="truncate text-[16px] font-bold">
+            {stop.agency === 'metro' && <span className="mr-1.5 rounded-md bg-blue-900 px-1.5 py-0.5 align-[2px] text-[11px] font-bold text-white">METRO</span>}
+            {custom ?? stop.name}
+          </h3>
           <p className="truncate text-[12.5px] text-muted">
-            {[dist != null ? formatDistance(dist) : null, stop.id, towardsLabel(stop)].filter(Boolean).join(' · ')}
+            {[dist != null ? formatDistance(dist) : null, custom ? stop.name : null, stop.agency === 'stcp' ? stop.id : null, towardsLabel(stop)].filter(Boolean).join(' · ')}
           </p>
         </Link>
         <button

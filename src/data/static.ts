@@ -54,7 +54,7 @@ export function useRoutes() {
       return {
         list: f.routes,
         byId: new Map(f.routes.map((r) => [r.id, r])),
-        byShort: new Map(f.routes.map((r) => [r.short, r])),
+        byShort: new Map(f.routes.filter((r) => r.agency === 'stcp').map((r) => [r.short, r])),
       };
     },
     ...STATIC,
