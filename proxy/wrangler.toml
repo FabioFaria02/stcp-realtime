@@ -1,0 +1,7 @@
+name = "stcp-realtime-proxy"
+main = "worker.ts"
+compatibility_date = "2024-11-01"
+
+[vars]
+# Origens autorizadas (a app no GitHub Pages). localhost é sempre permitido.
+ALLOWED_ORIGINS = "https://fabiofaria02.github.io"
