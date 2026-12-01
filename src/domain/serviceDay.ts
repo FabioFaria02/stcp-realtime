@@ -1,4 +1,4 @@
-import type { Agency, DayType, TimetableFile } from '../data/types';
+import type { Agency, AgencyCalendar, DayType, TimetableFile } from '../data/types';
 
 // ---------- Datas no fuso de Lisboa ----------
 
@@ -121,7 +121,8 @@ export interface ActiveServices {
 type Calendars = Pick<TimetableFile, 'calendars' | 'services'>;
 
 function forAgency(tt: Calendars, agency: Agency, ymd: string, override?: DayType | null) {
-  const cal = tt.calendars[agency];
+  const legacy = tt as unknown as Partial<AgencyCalendar>;
+  const cal = tt.calendars?.[agency] ?? (agency === 'stcp' && legacy.dates && legacy.fallback ? (legacy as AgencyCalendar) : undefined);
   if (!cal) return { services: [] as number[], estimated: false, dayType: override ?? dayTypeOf(ymd) };
   const exact = cal.dates[ymd];
   if (exact?.length && (!override || tt.services[exact[0]].type === override)) {

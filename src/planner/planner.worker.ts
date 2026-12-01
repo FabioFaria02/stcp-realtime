@@ -7,6 +7,7 @@ import { buildNetwork, directWalk, plan, type Itinerary, type Network, type Plac
 export interface PlanRequest {
   id: number;
   dataUrl: string;
+  version: string;
   from: Place;
   to: Place;
   ymd: string;
@@ -25,10 +26,10 @@ export interface PlanResponse {
 let data: Promise<{ tt: TimetableIndex; stops: StopsFile }> | null = null;
 const nets = new Map<string, Network>();
 
-function load(dataUrl: string) {
+function load(dataUrl: string, version: string) {
   data ??= Promise.all([
-    fetch(`${dataUrl}/timetable.json`).then((r) => r.json() as Promise<TimetableFile>),
-    fetch(`${dataUrl}/stops.json`).then((r) => r.json() as Promise<StopsFile>),
+    fetch(`${dataUrl}/timetable.json?v=${version}`).then((r) => r.json() as Promise<TimetableFile>),
+    fetch(`${dataUrl}/stops.json?v=${version}`).then((r) => r.json() as Promise<StopsFile>),
   ]).then(([t, stops]) => ({ tt: new TimetableIndex(t), stops }));
   data.catch(() => (data = null));
   return data;
@@ -37,7 +38,7 @@ function load(dataUrl: string) {
 self.onmessage = async (e: MessageEvent<PlanRequest>) => {
   const req = e.data;
   try {
-    const { tt, stops } = await load(req.dataUrl);
+    const { tt, stops } = await load(req.dataUrl, req.version);
     const svc = servicesForDate(tt.tt, req.ymd, req.dayType);
     const key = svc.services.join(',');
     let net = nets.get(key);

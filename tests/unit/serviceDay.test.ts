@@ -71,3 +71,14 @@ describe('tripKey', () => {
     expect(tripDayType('200_0_1|345|D1|T4|N10')).toBe('U');
   });
 });
+
+describe('compatibilidade com dados antigos em cache', () => {
+  it('aceita o formato antigo (dates/fallback no topo) sem rebentar', () => {
+    const legacy = {
+      services: [{ id: 'U', type: 'U' as const, agency: 'stcp' as const }],
+      dates: {},
+      fallback: { U: [0], S: [0], D: [0] },
+    } as unknown as Parameters<typeof servicesForDate>[0];
+    expect(servicesForDate(legacy, '20261202')).toMatchObject({ services: [0], estimated: true });
+  });
+});
