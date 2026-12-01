@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import polyline from '@mapbox/polyline';
-import { DATA_URL } from '../lib/config';
+import { DATA_URL, DATA_VERSION } from '../lib/config';
 import { GridIndex } from '../domain/geo';
 import { StopSearch } from './search';
 import { TimetableIndex } from './timetable';
 import type { FeedMeta, RouteRec, RoutesFile, ShapesFile, StopRec, StopsFile, TimetableFile } from './types';
 
 async function loadJson<T>(name: string): Promise<T> {
-  const r = await fetch(`${DATA_URL}/${name}`);
+  const r = await fetch(`${DATA_URL}/${name}?v=${DATA_VERSION}`);
   if (!r.ok) throw new Error(`Falha a carregar ${name} (${r.status})`);
   return r.json() as Promise<T>;
 }

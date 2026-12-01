@@ -4,6 +4,9 @@ export const PROXY_URL = (import.meta.env.VITE_PROXY_URL as string | undefined)?
 /** URL base dos dados estáticos gerados no build. */
 export const DATA_URL = `${import.meta.env.BASE_URL}data`;
 
+/** Sufixo de versão para os ficheiros de dados (muda a cada build). */
+export const DATA_VERSION = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
+
 export const PELIAS_URL = 'https://pelias.portodigital.pt/v1';
 
 export const MAP_STYLE = {

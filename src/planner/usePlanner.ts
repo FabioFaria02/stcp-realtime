@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DATA_URL } from '../lib/config';
+import { DATA_URL, DATA_VERSION } from '../lib/config';
 import type { PlanRequest, PlanResponse } from './planner.worker';
 import type { Place } from './raptor';
 import type { DayType } from '../data/types';
@@ -32,7 +32,7 @@ export function usePlanner(q: { from?: Place | null; to?: Place | null; ymd: str
     };
     w.addEventListener('message', on);
     const absUrl = new URL(DATA_URL, window.location.href).toString();
-    w.postMessage({ id, dataUrl: absUrl, from, to, ymd, dep, dayType } satisfies PlanRequest);
+    w.postMessage({ id, dataUrl: absUrl, version: DATA_VERSION, from, to, ymd, dep, dayType } satisfies PlanRequest);
     return () => w.removeEventListener('message', on);
   }, [from?.lat, from?.lon, to?.lat, to?.lon, ymd, dep, dayType]); // eslint-disable-line react-hooks/exhaustive-deps
 

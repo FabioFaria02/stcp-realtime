@@ -6,8 +6,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 // No GitHub Pages a app vive em /<repo>/. Definido pelo workflow (VITE_BASE).
 const base = process.env.VITE_BASE ?? '/';
 
+// Identificador do build: versiona os URLs dos dados para nunca misturar app nova com dados antigos em cache
+const buildId = process.env.GITHUB_SHA?.slice(0, 10) || Date.now().toString(36);
+
 export default defineConfig({
   base,
+  define: { __BUILD_ID__: JSON.stringify(buildId) },
   plugins: [
     react(),
     tailwindcss(),
@@ -40,7 +44,7 @@ export default defineConfig({
             // Dados GTFS gerados no build: usar cache e actualizar em segundo plano
             urlPattern: ({ url }) => url.pathname.includes('/data/') && url.pathname.endsWith('.json'),
             handler: 'StaleWhileRevalidate',
-            options: { cacheName: 'stcp-data', expiration: { maxEntries: 20 } },
+            options: { cacheName: 'stcp-data-v2', expiration: { maxEntries: 12 } },
           },
           {
             urlPattern: ({ url }) => url.hostname === 'tiles.openfreemap.org',

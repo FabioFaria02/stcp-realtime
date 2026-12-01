@@ -6,6 +6,7 @@ import { StopPage } from './pages/Stop';
 import { SearchPage } from './pages/Search';
 import { TripPage } from './pages/Trip';
 import { NotFound } from './pages/NotFound';
+import { ErrorPage } from './pages/ErrorPage';
 import { AlertsPage, AlertDetailPage } from './pages/Alerts';
 
 const LinesPage = lazy(() => import('./pages/Lines'));
@@ -19,6 +20,7 @@ export const router = createBrowserRouter(
     {
       path: '/',
       element: <AppShell />,
+      errorElement: <ErrorPage />,
       children: [
         { index: true, element: <HomePage /> },
         { path: 'search', element: <SearchPage /> },
