@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Share2, Star, CalendarClock, AlertTriangle, Navigation, Pencil } from 'lucide-react';
+import { Share2, Star, CalendarClock, AlertTriangle, Navigation, Pencil, ListOrdered, Rows3 } from 'lucide-react';
 import clsx from 'clsx';
 import { useRoutes, useShapes, useStops } from '../data/static';
 import { useStopDepartures } from '../hooks/useStopDepartures';
@@ -10,13 +10,15 @@ import { useMapStore } from '../stores/map';
 import { useFavorites } from '../stores/favorites';
 import { useRecents } from '../stores/recents';
 import { useUi } from '../stores/ui';
-import { DepartureRow } from '../components/DepartureRow';
+import { DepartureRow, GroupedDepartureRow } from '../components/DepartureRow';
+import { groupByLine } from '../domain/departures';
+import { useSettings } from '../stores/settings';
 import { BackButton, Banner, Chip, Empty, IconButton, SkeletonRows } from '../components/ui/Bits';
 import { LineBadge } from '../components/ui/LineBadge';
 import { towardsLabel } from '../components/StopCard';
 import { ago } from '../domain/format';
-import { alertsForLines, useServiceAlerts } from '../api/alerts';
-import { AlertCard } from '../components/AlertCard';
+import { alertsForLines, useVisibleAlerts } from '../api/alerts';
+import { AlertsStrip } from '../components/AlertsStrip';
 
 export function StopPage() {
   const { id = '' } = useParams();
@@ -31,10 +33,12 @@ export function StopPage() {
   const fav = useFavorites((s) => s.stops.includes(stopId));
   const custom = useFavorites((s) => s.names[stopId]);
   const rename = useFavorites((s) => s.rename);
-  const { data: serviceAlerts } = useServiceAlerts();
+  const { data: serviceAlerts } = useVisibleAlerts();
   const toggleFav = useFavorites((s) => s.toggleStop);
   const pushRecent = useRecents((s) => s.push);
   const setSnap = useUi((s) => s.setSnap);
+  const stopView = useSettings((s) => s.stopView);
+  const setSettings = useSettings((s) => s.set);
 
   useEffect(() => {
     setSnap('half');
@@ -159,19 +163,21 @@ export function StopPage() {
           )}
         </span>
         <span className="flex gap-3">
+          <button
+            className="inline-flex items-center gap-1 font-semibold text-muted"
+            onClick={() => setSettings({ stopView: stopView === 'grouped' ? 'list' : 'grouped' })}
+            aria-label={stopView === 'grouped' ? 'Ver lista por hora' : 'Agrupar por linha'}
+          >
+            {stopView === 'grouped' ? <ListOrdered size={13} /> : <Rows3 size={13} />}
+            {stopView === 'grouped' ? 'Por hora' : 'Por linha'}
+          </button>
           <Link to={`/plan?from=${stop.lat},${stop.lon}&fromLabel=${encodeURIComponent(stop.name)}`} className="inline-flex items-center gap-1 font-semibold text-accent">
             <Navigation size={13} /> Ir daqui
           </Link>
         </span>
       </div>
 
-      {stopAlerts.length > 0 && (
-        <div className="mx-3 my-2 divide-y divide-line overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/[.04]">
-          {stopAlerts.slice(0, 3).map((a) => (
-            <AlertCard key={a.id} a={a} compact />
-          ))}
-        </div>
-      )}
+      <AlertsStrip alerts={stopAlerts} />
 
       {estimated && (
         <Banner tone="info">
@@ -183,11 +189,19 @@ export function StopPage() {
       {loading && !shown.length ? (
         <SkeletonRows n={5} />
       ) : shown.length ? (
-        <div className="divide-y divide-line">
-          {shown.slice(0, 40).map((d) => (
-            <DepartureRow key={d.id} d={d} now={now} stopId={stop.id} />
-          ))}
-        </div>
+        stopView === 'grouped' ? (
+          <div className="divide-y divide-line">
+            {groupByLine(shown).map((g) => (
+              <GroupedDepartureRow key={g.key} first={g.first} next={g.next} now={now} stopId={stop.id} />
+            ))}
+          </div>
+        ) : (
+          <div className="divide-y divide-line">
+            {shown.slice(0, 40).map((d) => (
+              <DepartureRow key={d.id} d={d} now={now} stopId={stop.id} />
+            ))}
+          </div>
+        )
       ) : (
         <Empty icon={<CalendarClock />} title="Sem partidas nas próximas 3 horas">
           {filter ? 'Experimente mostrar todas as linhas.' : 'Consulte o horário completo na página de cada linha.'}

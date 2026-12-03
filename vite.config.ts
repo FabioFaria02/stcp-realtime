@@ -29,6 +29,11 @@ export default defineConfig({
         orientation: 'portrait',
         background_color: '#0b0d12',
         theme_color: '#e73324',
+        shortcuts: [
+          { name: 'Planear viagem', short_name: 'Planear', url: `${base}plan`, icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'Linhas', short_name: 'Linhas', url: `${base}lines`, icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'Avisos da STCP', short_name: 'Avisos', url: `${base}alerts`, icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+        ],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

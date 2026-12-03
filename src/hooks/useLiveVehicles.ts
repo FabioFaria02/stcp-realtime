@@ -25,8 +25,8 @@ export function useMetroVehicles(enabled = true): LiveVehicle[] {
 }
 
 /** Autocarros STCP (tempo real) + Metro (simulado). */
-export function useLiveVehicles(enabled = true, opts: { metro?: boolean } = {}) {
-  const bus = useVehicles(enabled);
+export function useLiveVehicles(enabled = true, opts: { metro?: boolean; bus?: boolean } = {}) {
+  const bus = useVehicles(enabled && opts.bus !== false);
   const metro = useMetroVehicles(enabled && opts.metro !== false);
   const vehicles = useMemo<LiveVehicle[]>(() => [...(bus.data?.vehicles ?? []), ...metro], [bus.data, metro]);
   return { vehicles, bus };

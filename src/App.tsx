@@ -41,7 +41,7 @@ function useOnline() {
 
 function FloatingControls() {
   const { sheetPx, desktop, snap } = useUi();
-  const { showAllBuses, mapLines } = useSettings();
+  const { showAllBuses, showMetro, mapLines } = useSettings();
   const [panel, setPanel] = useState(false);
   const geo = useGeo();
   const fly = useMapStore((s) => s.fly);
@@ -74,7 +74,7 @@ function FloatingControls() {
       style={{ bottom: desktop ? 24 : sheetPx + 12 }}
     >
       <button
-        className={clsx(btn, showAllBuses && '!border-transparent !bg-accent !text-white')}
+        className={clsx(btn, (showAllBuses || showMetro) && '!border-transparent !bg-accent !text-white')}
         aria-expanded={panel}
         aria-label="Camadas do mapa e autocarros ao vivo"
         title="Mapa ao vivo"

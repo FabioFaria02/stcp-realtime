@@ -17,10 +17,12 @@ Autocarros da **STCP** e **Metro do Porto**: chegadas em tempo real, mapa com os
 - **Planeador A→B**: RAPTOR a correr no browser (Web Worker) sobre o horário GTFS. Aceita moradas e locais (Pelias), paragens, a localização atual ou um ponto tocado no mapa. A primeira ligação de cada itinerário mostra o tempo real.
 - **Pesquisa unificada**: paragens (por nome ou código, sem acentos e tolerante a erros), linhas e moradas.
 - **Metro do Porto**: estações, linhas e horários oficiais. O Metro não publica tempo real, por isso a posição dos metros no mapa é **estimada pelo horário** (e assinalada como tal).
-- **Avisos da STCP**: alterações de serviço (desvios, obras, paragens desativadas) por linha e paragem, com destaque para as que afetam as suas linhas favoritas.
+- **Avisos da STCP**: alterações de serviço por linha e paragem, classificadas por tipo (desvios, paragens, serviço suprimido, horários, novidades, regresso ao normal). É possível ocultar avisos, esconder os de "regresso ao normal" e os antigos, filtrar por tipo e escolher o que aparece no início.
 - **Alertas de chegada**: "avisa-me 5 min antes" numa viagem, com notificação. Funciona enquanto a app estiver aberta (também em segundo plano no Android e no computador).
 - **Casa, Trabalho e outros locais** guardados para planear com um toque; nomes personalizados para as paragens favoritas.
-- **Mapa**: escolher que linhas aparecem ao vivo; tocar num autocarro mostra linha, destino, atraso, frota e velocidade.
+- **Mapa**: mostrar só autocarros, só Metro, ambos ou nenhum; escolher linhas; marcadores com bico a indicar o sentido de marcha e destino (com zoom). Tocar num veículo destaca o percurso da viagem, esbate os restantes e mostra destino, atraso, frota e velocidade.
+- **Ir para Casa/Trabalho**: cartão no início com o melhor percurso a partir da localização atual ("sair em 3 min").
+- **Partilhar viagem** ("vou no 200, chego às 14:32"), paragem com partidas por hora ou agrupadas por linha, atalhos da app instalada (Planear, Linhas, Avisos).
 - **Definições**: tema, cor de destaque, tamanho do texto, alto contraste, tempos relativos ("em 5 min") ou horas ("14:32"), ecrã inicial, intervalo de atualização, esconder linhas da madrugada, paragens/metro no mapa, **backup** (exportar/importar) dos favoritos e definições.
 - Tema claro, escuro ou automático. Instalável (PWA) e com horários disponíveis offline.
 
