@@ -8,6 +8,7 @@ import { useRecents } from '../stores/recents';
 import { usePlaces } from '../stores/places';
 import { useStops } from '../data/static';
 import { useUi } from '../stores/ui';
+import { useAlertPrefs } from '../stores/alertPrefs';
 import { toast } from '../stores/toasts';
 import { BackButton, SectionTitle } from '../components/ui/Bits';
 
@@ -61,7 +62,7 @@ const card = 'mx-4 divide-y divide-line overflow-hidden rounded-2xl border borde
 
 // ---------- Backup
 
-const BACKUP_KEYS = ['stcp-settings', 'stcp-favorites', 'stcp-places', 'stcp-recents'] as const;
+const BACKUP_KEYS = ['stcp-settings', 'stcp-favorites', 'stcp-places', 'stcp-recents', 'stcp-alert-prefs'] as const;
 
 function exportBackup() {
   const data: Record<string, unknown> = {};
@@ -89,7 +90,7 @@ async function importBackup(file: File) {
     const parsed = JSON.parse(await file.text()) as { app?: string; data?: Record<string, unknown> };
     if (parsed.app !== 'stcp-ao-vivo' || !parsed.data) throw new Error('Ficheiro inválido');
     for (const k of BACKUP_KEYS) if (parsed.data[k]) localStorage.setItem(k, JSON.stringify(parsed.data[k]));
-    await Promise.all([useSettings.persist.rehydrate(), useFavorites.persist.rehydrate(), usePlaces.persist.rehydrate(), useRecents.persist.rehydrate()]);
+    await Promise.all([useSettings.persist.rehydrate(), useFavorites.persist.rehydrate(), usePlaces.persist.rehydrate(), useRecents.persist.rehydrate(), useAlertPrefs.persist.rehydrate()]);
     toast({ title: 'Backup importado', body: 'Favoritos, locais e definições restaurados.', tone: 'success' });
   } catch (e) {
     toast({ title: 'Não foi possível importar', body: (e as Error).message });
@@ -208,6 +209,7 @@ export default function SettingsPage() {
         </Row>
         <Switch title="Esconder linhas da madrugada" sub="Linhas 1M a 13M nas listas e pesquisa" on={s.hideNight} onChange={(hideNight) => s.set({ hideNight })} />
         <Switch title="Paragens no mapa" on={s.showStopsOnMap} onChange={(showStopsOnMap) => s.set({ showStopsOnMap })} />
+        <Switch title="Autocarros no mapa" sub="Posição GPS em tempo real" on={s.showAllBuses} onChange={(showAllBuses) => s.set({ showAllBuses })} />
         <Switch title="Metro no mapa" sub="Posição estimada pelo horário" on={s.showMetro} onChange={(showMetro) => s.set({ showMetro })} />
       </div>
 

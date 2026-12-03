@@ -23,6 +23,8 @@ export interface SettingsData {
   showAllBuses: boolean;
   /** linhas visíveis no mapa ao vivo (vazio = todas) */
   mapLines: string[];
+  /** paragem: lista cronológica ou agrupada por linha */
+  stopView: 'list' | 'grouped';
 }
 
 interface SettingsState extends SettingsData {
@@ -44,10 +46,11 @@ export const DEFAULT_SETTINGS: SettingsData = {
   refreshSec: 20,
   hideNight: false,
   showStopsOnMap: true,
-  showMetro: true,
+  showMetro: false,
   nearbyRadius: 500,
   showAllBuses: false,
   mapLines: [],
+  stopView: 'list',
 };
 
 export const useSettings = create<SettingsState>()(
@@ -61,7 +64,16 @@ export const useSettings = create<SettingsState>()(
       toggleMapLine: (id) => set((s) => ({ mapLines: s.mapLines.includes(id) ? s.mapLines.filter((x) => x !== id) : [...s.mapLines, id] })),
       reset: () => set(DEFAULT_SETTINGS),
     }),
-    { name: 'stcp-settings', version: 1, migrate: (s) => ({ ...DEFAULT_SETTINGS, ...(s as object) }) },
+    {
+      name: 'stcp-settings',
+      version: 2,
+      migrate: (s, v) => {
+        const old = (s ?? {}) as Partial<SettingsData>;
+        // v2: autocarros e metro passam a ser camadas independentes
+        if (v < 2) old.showMetro = !!old.showAllBuses && old.showMetro !== false;
+        return { ...DEFAULT_SETTINGS, ...old };
+      },
+    },
   ),
 );
 

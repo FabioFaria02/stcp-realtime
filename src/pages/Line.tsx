@@ -4,8 +4,8 @@ import { ArrowRightLeft, Bus, Star, AlertTriangle, CalendarClock } from 'lucide-
 import clsx from 'clsx';
 import { routeOf, useRoutes, useShapes, useStops, useTimetable } from '../data/static';
 import { useLiveVehicles } from '../hooks/useLiveVehicles';
-import { alertsForLines, useServiceAlerts } from '../api/alerts';
-import { AlertCard } from '../components/AlertCard';
+import { alertsForLines, useVisibleAlerts } from '../api/alerts';
+import { AlertsStrip } from '../components/AlertsStrip';
 import { useMapOverlay } from '../hooks/useMapOverlay';
 import { useServiceDay } from '../hooks/useServiceDay';
 import { useMapStore } from '../stores/map';
@@ -38,7 +38,7 @@ export default function LinePage() {
   const { data: tt } = useTimetable();
   const route = routeOf(routes, decodeURIComponent(id));
   const { vehicles: allVehicles } = useLiveVehicles(true);
-  const { data: serviceAlerts } = useServiceAlerts();
+  const { data: serviceAlerts } = useVisibleAlerts();
   const day = useServiceDay();
   const fav = useFavorites((s) => (route ? s.lines.includes(route.id) : false));
   const toggleFav = useFavorites((s) => s.toggleLine);
@@ -185,16 +185,7 @@ export default function LinePage() {
         </div>
       </header>
 
-      {route.agency === 'stcp' &&
-        alertsForLines(serviceAlerts, [route.short]).length > 0 && (
-          <div className="mx-3 mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-amber-500/30 bg-amber-500/[.04]">
-            {alertsForLines(serviceAlerts, [route.short])
-              .slice(0, 3)
-              .map((a) => (
-                <AlertCard key={a.id} a={a} compact />
-              ))}
-          </div>
-        )}
+      {route.agency === 'stcp' && <AlertsStrip alerts={alertsForLines(serviceAlerts, [route.short])} />}
 
       {tab === 'stops' ? (
         <ol className="px-4 pt-2">

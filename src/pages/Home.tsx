@@ -6,7 +6,8 @@ import { useFavorites } from '../stores/favorites';
 import { useSettings } from '../stores/settings';
 import { usePlaces, placeHref, type SavedPlace } from '../stores/places';
 import { useAlerts } from '../stores/alerts';
-import { useServiceAlerts } from '../api/alerts';
+import { useVisibleAlerts } from '../api/alerts';
+import { useAlertPrefs } from '../stores/alertPrefs';
 import { useGeo } from '../hooks/useGeolocation';
 import { useNow } from '../hooks/useNow';
 import { useMapOverlay } from '../hooks/useMapOverlay';
@@ -14,6 +15,7 @@ import { useMapStore } from '../stores/map';
 import { useUi } from '../stores/ui';
 import { StopCard } from '../components/StopCard';
 import { AlertCard } from '../components/AlertCard';
+import { CommuteCard } from '../components/CommuteCard';
 import { Empty, SectionTitle, SkeletonRows } from '../components/ui/Bits';
 import { LineBadge } from '../components/ui/LineBadge';
 import { clock, relativeLabel } from '../domain/format';
@@ -90,7 +92,8 @@ export function HomePage() {
   const favLines = useFavorites((s) => s.lines);
   const { nearbyRadius: radius, startScreen } = useSettings();
   const places = usePlaces((s) => s.places);
-  const { data: serviceAlerts } = useServiceAlerts();
+  const { data: serviceAlerts } = useVisibleAlerts();
+  const alertsHome = useAlertPrefs((s) => s.homeMode);
   const geo = useGeo();
   const now = useNow(15_000);
   const setSnap = useUi((s) => s.setSnap);
@@ -112,11 +115,12 @@ export function HomePage() {
 
   // Avisos que afectam linhas favoritas ou linhas das paragens favoritas
   const myAlerts = useMemo(() => {
-    if (!serviceAlerts || !routes) return [];
+    if (!serviceAlerts || !routes || alertsHome === 'off') return [];
+    if (alertsHome === 'all') return serviceAlerts;
     const ids = new Set([...favLines, ...favs.flatMap((s) => s.routes)]);
     const shorts = new Set([...ids].map((id) => routes.byId.get(id)?.short).filter(Boolean));
     return serviceAlerts.filter((a) => a.lines.some((l) => shorts.has(l)));
-  }, [serviceAlerts, routes, favLines, favs]);
+  }, [serviceAlerts, routes, favLines, favs, alertsHome]);
 
   useMapOverlay(
     (set) =>
@@ -220,6 +224,8 @@ export function HomePage() {
         <QuickAction to="/alerts" icon={<TriangleAlert size={22} />} label="Avisos" badge={myAlerts.length || undefined} />
       </div>
 
+      <CommuteCard />
+
       <ActiveAlerts now={now} />
 
       {myAlerts.length > 0 && (
@@ -231,7 +237,7 @@ export function HomePage() {
               </Link>
             }
           >
-            Afeta as suas linhas
+            {alertsHome === 'all' ? 'Avisos da STCP' : 'Afeta as suas linhas'}
           </SectionTitle>
           <div className="mx-3 divide-y divide-line overflow-hidden rounded-3xl border border-amber-500/30 bg-amber-500/[.04]">
             {myAlerts.slice(0, 2).map((a) => (

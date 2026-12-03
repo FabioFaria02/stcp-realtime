@@ -44,8 +44,31 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
           <X size={18} />
         </button>
       </div>
-      <Toggle label="Autocarros ao vivo" sub="Posição GPS da STCP, a cada 10 s" on={s.showAllBuses} onChange={(v) => s.set({ showAllBuses: v })} />
-      <Toggle label="Metro (estimado)" sub="Posição calculada pelo horário" on={s.showMetro} onChange={(v) => s.set({ showMetro: v })} />
+      <p className="mb-1.5 text-[12px] font-semibold tracking-wide text-muted uppercase">Veículos no mapa</p>
+      <div role="radiogroup" aria-label="Veículos no mapa" className="grid grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1">
+        {(
+          [
+            ['none', 'Nada', false, false],
+            ['bus', 'Autocarros', true, false],
+            ['metro', 'Metro', false, true],
+            ['both', 'Ambos', true, true],
+          ] as const
+        ).map(([id, label, bus, metro]) => {
+          const on = s.showAllBuses === bus && s.showMetro === metro;
+          return (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={on}
+              onClick={() => s.set({ showAllBuses: bus, showMetro: metro })}
+              className={clsx('h-9 rounded-xl text-[12.5px] font-semibold transition', on ? 'bg-surface text-fg shadow-sm' : 'text-muted')}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 mb-1 text-[11.5px] text-muted">Autocarros: GPS da STCP a cada 10 s · Metro: posição estimada pelo horário</p>
       <Toggle label="Paragens e estações" on={s.showStopsOnMap} onChange={(v) => s.set({ showStopsOnMap: v })} />
 
       <div className="mt-3 flex items-center justify-between">

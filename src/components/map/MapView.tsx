@@ -7,7 +7,8 @@ import { MAP_STYLE, PORTO_CENTER } from '../../lib/config';
 import { resolvedTheme, useSettings } from '../../stores/settings';
 import { useMapStore } from '../../stores/map';
 import { useUi } from '../../stores/ui';
-import { useRoutes, useStops } from '../../data/static';
+import { useRoutes, useShapes, useStops, useTimetable } from '../../data/static';
+import { useServiceDay } from '../../hooks/useServiceDay';
 import { useLiveVehicles } from '../../hooks/useLiveVehicles';
 import type { LiveVehicle } from '../../domain/simulate';
 import { tripKey } from '../../domain/tripKey';
@@ -18,20 +19,56 @@ import { VehiclePopup } from './VehiclePopup';
 let mapInstance: MLMap | null = null;
 export const getMap = () => mapInstance;
 
-function addArrowImage(map: MLMap) {
-  if (map.hasImage('bus-arrow')) return;
-  const size = 48;
+/**
+ * Marcadores dos veículos, gerados a pedido por cor (id "veh|<forma>|<cor>"):
+ *  - "tip": gota com bico a apontar no sentido de marcha (roda com o rumo)
+ *  - "dot": círculo, quando não se conhece o rumo
+ *  - "metro": quadrado arredondado com bico (Metro)
+ * O centro da imagem coincide com o centro do corpo, por isso a rotação é em torno da posição real.
+ */
+const VEH_SIZE = 104; // px do canvas (pixelRatio 2 → 52 px)
+function drawVehicle(shape: string, color: string, border: string) {
+  const s = VEH_SIZE;
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = c.height = s;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 2);
-  ctx.lineTo(size / 2 + 11, 17);
-  ctx.lineTo(size / 2 - 11, 17);
-  ctx.closePath();
-  ctx.fill();
-  map.addImage('bus-arrow', ctx.getImageData(0, 0, size, size), { sdf: true, pixelRatio: 2 });
+  const cx = s / 2;
+  const cy = s / 2;
+  const r = 24;
+  const path = new Path2D();
+  if (shape === 'dot') {
+    path.arc(cx, cy, r, 0, Math.PI * 2);
+  } else if (shape === 'metro') {
+    const h = r - 1;
+    path.moveTo(cx - 11, cy - h + 1);
+    path.lineTo(cx, cy - h - 20);
+    path.lineTo(cx + 11, cy - h + 1);
+    path.closePath();
+    path.roundRect(cx - h, cy - h, 2 * h, 2 * h, 11);
+  } else {
+    const tip = cy - r - 22;
+    const a = 0.62; // meia-abertura do bico (rad)
+    path.moveTo(cx, tip);
+    path.arc(cx, cy, r, -Math.PI / 2 + a, -Math.PI / 2 - a + 2 * Math.PI);
+    path.closePath();
+  }
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 1;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = border;
+  ctx.stroke(path);
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = color;
+  ctx.fill(path);
+  return ctx.getImageData(0, 0, s, s);
+}
+
+function onMissingImage(map: MLMap, id: string) {
+  if (!id.startsWith('veh|') || map.hasImage(id)) return;
+  const [, shape, color, border] = id.split('|');
+  map.addImage(id, drawVehicle(shape, color, border || '#ffffff'), { pixelRatio: 2 });
 }
 
 type VehicleFeatureProps = {
@@ -43,14 +80,16 @@ type VehicleFeatureProps = {
   bearing: number;
   hasBearing: boolean;
   sim: boolean;
+  icon: string;
+  head: string;
 };
 
 export function useVisibleVehicles() {
   const filter = useMapStore((s) => s.vehicles);
   const { showAllBuses, mapLines, showMetro } = useSettings();
   const { data: routes } = useRoutes();
-  const enabled = !!filter || showAllBuses;
-  const { vehicles } = useLiveVehicles(enabled, { metro: showMetro || !!filter });
+  const enabled = !!filter || showAllBuses || showMetro;
+  const { vehicles } = useLiveVehicles(enabled, { bus: showAllBuses || !!filter, metro: showMetro || !!filter });
   return useMemo(() => {
     if (!enabled || !routes) return [] as { v: LiveVehicle; p: VehicleFeatureProps }[];
     const keys = filter?.tripKeys ? new Set(filter.tripKeys) : null;
@@ -65,6 +104,7 @@ export function useVisibleVehicles() {
           return false;
         }
         if (v.simulated && !showMetro) return false;
+        if (!v.simulated && !showAllBuses) return false;
         return !lines || lines.has(v.route);
       })
       .map((v) => {
@@ -80,10 +120,12 @@ export function useVisibleVehicles() {
             bearing: v.bearing ?? 0,
             hasBearing: v.bearing != null,
             sim: !!v.simulated,
+            icon: `veh|${v.simulated ? 'metro' : v.bearing != null ? 'tip' : 'dot'}|${r?.color ?? '#E73324'}|${v.simulated ? '#1E3A8A' : '#ffffff'}`,
+            head: r?.dirs.find((d) => d.dir === v.dir)?.headsign ?? '',
           },
         };
       });
-  }, [enabled, vehicles, routes, filter, mapLines, showMetro]);
+  }, [enabled, vehicles, routes, filter, mapLines, showMetro, showAllBuses]);
 }
 
 /** Anima as posições dos veículos entre actualizações (interpolação ~1,5 s). */
@@ -214,25 +256,63 @@ export function MapView() {
         if (selected) set({ selected: null });
         return;
       }
-      if (f.layer.id === 'vehicles-circle') {
+      if (f.layer.id === 'vehicles-icon') {
         set({ selected: (f.properties as VehicleFeatureProps).tripId });
+        // deixar espaço para o cartão por cima do veículo
+        const map = ref.current;
+        if (map && f.geometry.type === 'Point') {
+          const top = padding.top ?? 0;
+          const bottom = padding.bottom ?? 0;
+          const h = map.getContainer().clientHeight;
+          const offsetY = Math.max(0, (top + h - bottom) / 2 + 120 - h / 2);
+          map.easeTo({ center: f.geometry.coordinates as [number, number], offset: [0, offsetY], duration: 500 });
+        }
       } else if (f.layer.id === 'stops-circle' || f.layer.id === 'hl-stops' || f.layer.id === 'metro-stations') {
         set({ selected: null });
         navigate(`/stop/${encodeURIComponent(String(f.properties.id))}`);
       }
     },
-    [navigate, pick, selected, set],
+    [navigate, pick, selected, set, padding],
   );
 
   const onLoad = useCallback(() => {
     const map = ref.current?.getMap();
     if (!map) return;
     mapInstance = map;
-    addArrowImage(map);
-    map.on('styleimagemissing', (e: { id: string }) => e.id === 'bus-arrow' && addArrowImage(map));
+    if (import.meta.env.DEV) (window as unknown as { __map: MLMap }).__map = map;
+    map.on('styleimagemissing', (e: { id: string }) => onMissingImage(map, e.id));
   }, []);
 
   const selectedVehicle = selected ? vehicles.find((x) => x.p.tripId === selected)?.v : undefined;
+
+  // Percurso da viagem seleccionada (destacado no mapa)
+  const { data: shapesData } = useShapes();
+  const { data: tt } = useTimetable();
+  const { data: routesData } = useRoutes();
+  const day = useServiceDay();
+  const selGeo = useMemo(() => {
+    const empty = { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] };
+    if (!selectedVehicle || !shapesData) return empty;
+    const key = tripKey(selectedVehicle.tripId);
+    const row = tt && day ? (tt.findTrip(key, day.today.services) ?? tt.findTrip(key, day.yesterday.services)) : undefined;
+    const route = routesData?.byId.get(selectedVehicle.route);
+    const pattern = row && tt ? tt.pattern(row) : undefined;
+    const shapeId = pattern?.shape ?? route?.dirs.find((d) => d.dir === selectedVehicle.dir)?.shape;
+    const coords = shapeId ? (shapesData.get(shapeId) ?? []).map(([a, b]) => [b, a]) : [];
+    const stopIds = pattern?.stops ?? route?.dirs.find((d) => d.dir === selectedVehicle.dir)?.stops ?? [];
+    const color = route?.color ?? '#E73324';
+    return {
+      type: 'FeatureCollection' as const,
+      features: [
+        { type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: coords }, properties: { color } },
+        ...stopIds.flatMap((id) => {
+          const st = stopsData?.byId.get(id);
+          return st ? [{ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [st.lon, st.lat] }, properties: { color, id } }] : [];
+        }),
+      ],
+    };
+  }, [selectedVehicle?.tripId, shapesData, tt, day, routesData, stopsData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dim = (on: number, off: number) => (selected ? ['case', ['==', ['get', 'tripId'], selected], on, off] : on);
 
   return (
     <MapGL
@@ -242,7 +322,7 @@ export function MapView() {
       style={{ position: 'absolute', inset: 0 }}
       onLoad={onLoad}
       onClick={onClick}
-      interactiveLayerIds={['vehicles-circle', 'hl-stops', 'metro-stations', 'stops-circle']}
+      interactiveLayerIds={['vehicles-icon', 'hl-stops', 'metro-stations', 'stops-circle']}
       cursor={pick ? 'crosshair' : undefined}
       attributionControl
       dragRotate={false}
@@ -358,31 +438,49 @@ export function MapView() {
         />
       </Source>
 
+ <Source id="sel" type="geojson" data={selGeo}>
+        <Layer
+          id="sel-casing"
+          type="line"
+          filter={['==', ['geometry-type'], 'LineString']}
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': dark ? '#0b0d12' : '#ffffff', 'line-width': 9 }}
+        />
+        <Layer
+          id="sel-line"
+          type="line"
+          filter={['==', ['geometry-type'], 'LineString']}
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': ['get', 'color'], 'line-width': 5.5 }}
+        />
+        <Layer
+          id="sel-stops"
+          type="circle"
+          filter={['==', ['geometry-type'], 'Point']}
+          paint={{
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 5.5],
+            'circle-color': dark ? '#14171f' : '#ffffff',
+            'circle-stroke-color': ['get', 'color'],
+            'circle-stroke-width': 2.5,
+          }}
+        />
+      </Source>
+
       <Source id="vehicles" type="geojson" data={{ type: 'FeatureCollection', features: [] }}>
         <Layer
-          id="vehicles-arrow"
+          id="vehicles-icon"
           type="symbol"
-          filter={['get', 'hasBearing']}
           layout={{
-            'icon-image': 'bus-arrow',
-            'icon-rotate': ['get', 'bearing'],
+            'icon-image': ['get', 'icon'],
+            'icon-rotate': ['case', ['get', 'hasBearing'], ['get', 'bearing'], 0],
             'icon-rotation-alignment': 'map',
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
-            'icon-offset': [0, -14],
-            'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.7, 16, 1],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.62, 14, 0.85, 17, 1.05],
+            'symbol-sort-key': ['case', ['get', 'sim'], 1, 2],
           }}
-          paint={{ 'icon-color': ['get', 'color'] }}
-        />
-        <Layer
-          id="vehicles-circle"
-          type="circle"
           paint={{
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 9, 16, 13],
-            'circle-color': ['get', 'color'],
-            'circle-stroke-color': ['case', ['get', 'sim'], dark ? '#0b0d12' : '#1E3A8A', '#ffffff'],
-            'circle-stroke-width': ['case', ['get', 'sim'], 3, 2],
-            'circle-opacity': ['case', ['get', 'sim'], 0.85, 1],
+            'icon-opacity': dim(1, 0.22) as never,
           }}
         />
         <Layer
@@ -391,11 +489,31 @@ export function MapView() {
           layout={{
             'text-field': ['get', 'short'],
             'text-font': ['Noto Sans Bold'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 8.5, 16, 11],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 9, 14, 11.5, 17, 14],
             'text-allow-overlap': true,
             'text-ignore-placement': true,
           }}
-          paint={{ 'text-color': ['get', 'text'] }}
+          paint={{ 'text-color': ['get', 'text'], 'text-opacity': dim(1, 0.25) as never }}
+        />
+        <Layer
+          id="vehicles-dest"
+          type="symbol"
+          minzoom={14.5}
+          layout={{
+            'text-field': ['concat', '→ ', ['get', 'head']],
+            'text-font': ['Noto Sans Bold'],
+            'text-size': 11,
+            'text-offset': [0, 2],
+            'text-anchor': 'top',
+            'text-optional': true,
+            'text-max-width': 12,
+          }}
+          paint={{
+            'text-color': dark ? '#e5e9f0' : '#1f2533',
+            'text-halo-color': dark ? '#0b0d12' : '#ffffff',
+            'text-halo-width': 1.6,
+            'text-opacity': dim(1, 0) as never,
+          }}
         />
       </Source>
 

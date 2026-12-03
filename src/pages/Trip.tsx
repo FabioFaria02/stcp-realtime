@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Bus, Crosshair, AlertTriangle } from 'lucide-react';
+import { Bus, Crosshair, AlertTriangle, Share2 } from 'lucide-react';
 import clsx from 'clsx';
 import { useRoutes, useShapes, useStops, useTimetable } from '../data/static';
 import { useRealtime, useVehicles } from '../api/realtime';
@@ -18,6 +18,7 @@ import { BackButton, Empty, IconButton, SkeletonRows } from '../components/ui/Bi
 import { LineBadge } from '../components/ui/LineBadge';
 import { LiveIcon } from '../components/ui/LiveIcon';
 import { AlertButton } from '../components/AlertButton';
+import { toast } from '../stores/toasts';
 
 export function TripPage() {
   const { key: rawKey = '' } = useParams();
@@ -115,6 +116,24 @@ export function TripPage() {
     listRef.current.children[Math.max(0, target - 1)]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [pos, originIdx]);
 
+  const shareTrip = async () => {
+    if (!pattern) return;
+    const lineName = route?.short ?? pattern.route;
+    const target = originIdx >= 0 ? originIdx : pattern.stops.length - 1;
+    const when = clock(serviceSecondsToDate(serviceYmd, projected[target] ?? times[target]));
+    const where = stops?.byId.get(pattern.stops[target])?.name ?? pattern.headsign;
+    const text = `${route?.agency === 'metro' ? 'Metro' : 'Autocarro'} ${lineName} → ${pattern.headsign}: ${originIdx >= 0 ? 'passa em' : 'chega a'} ${where} às ${when}${live ? ' (tempo real)' : ''}.`;
+    try {
+      if (navigator.share) await navigator.share({ title: `${lineName} → ${pattern.headsign}`, text, url: window.location.href });
+      else {
+        await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+        toast({ title: 'Ligação copiada', body: text, tone: 'success' });
+      }
+    } catch {
+      /* cancelado */
+    }
+  };
+
   if (!tt || !stops || !routes) return <SkeletonRows n={8} />;
 
   if (!row || !pattern)
@@ -139,6 +158,9 @@ export function TripPage() {
             <div className="text-[12px] font-medium text-muted">Para</div>
             <h1 className="truncate text-[19px] leading-tight font-bold">{pattern.headsign}</h1>
           </div>
+          <IconButton label="Partilhar esta viagem" onClick={shareTrip}>
+            <Share2 size={20} className="text-muted" />
+          </IconButton>
           {vehicle && (
             <IconButton
               label={follow ? 'Deixar de seguir o autocarro' : 'Seguir o autocarro no mapa'}
